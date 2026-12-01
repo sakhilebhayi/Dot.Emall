@@ -3,7 +3,9 @@
   block on purpose: an editorial lead, a slim ask row, a shelf of category tiles with real counts, a scrolling strip, a side-headed ranked list, collection panels, a store spotlight.
   R-43 polish #23 (D-186): the header already holds the province chip, the sell link and the Ask Emall entry, so the "sellers near you" block, the sell band and the second Ask Emall
   button are gone; the ask band is one slim row; only the ranked list keeps a heading with its provenance beside it, the other blocks print theirs under the content.
-  Variables: $sections (HomeSection by key), $region, $shelf, $feature, $storeModels, $signedIn.
+  EA-5 (U-01): when nothing at all can be bought ($open false, Support\Catalogue) the page says Emall is opening and points at selling, help and sign-in instead of
+  offering browse and ask paths that end in an empty list. A stocked shop renders exactly as before.
+  Variables: $sections (HomeSection by key), $region, $shelf, $feature, $storeModels, $signedIn, $open.
 --}}
 @php
     $s = $sections;
@@ -17,20 +19,34 @@
     $yours = collect(['continue', 'interests', 'reorder'])->map(fn ($k) => $s->get($k))->filter();
 @endphp
 <x-store-layout :contained="false">
-    <x-slot:title>Shop with the total in sight</x-slot:title>
+    <x-slot:title>{{ $open ? 'Shop with the total in sight' : 'Emall is opening' }}</x-slot:title>
     <x-slot:description>Dot.Emall is a marketplace for South African sellers. Search, browse by category or describe what you need; every product shows its price, delivery and total on one label before you pay.</x-slot:description>
     <x-slot:location><x-disc-region-chip /></x-slot:location>
 
     {{-- Lead: the headline against a real product and its label, with the reason it was chosen. --}}
     <section class="ds-hero" aria-labelledby="hero-h">
         <div class="ds-container ds-hero__grid">
-            <div class="ds-hero__text">
-                <h1 id="hero-h">Shop with the total in sight</h1>
-                <p>Search South African sellers, or tell Emall what you need. Every product shows its price, delivery and total.</p>
-                <div class="ds-page-header__actions">
-                    <x-ds.button :href="route('categories.index')" size="lg" iconRight="arrow-right">Browse categories</x-ds.button>
+            @if ($open)
+                <div class="ds-hero__text">
+                    <h1 id="hero-h">Shop with the total in sight</h1>
+                    <p>Search South African sellers, or tell Emall what you need. Every product shows its price, delivery and total.</p>
+                    <div class="ds-page-header__actions">
+                        <x-ds.button :href="route('categories.index')" size="lg" iconRight="arrow-right">Browse categories</x-ds.button>
+                    </div>
                 </div>
-            </div>
+            @else
+                <div class="ds-hero__text home-opening">
+                    <h1 id="hero-h">Emall is opening</h1>
+                    <p>Sellers are setting up their stores, so there is nothing to buy yet. The first products appear here as soon as their listings are approved, each with its price, delivery and total on one label.</p>
+                    <div class="ds-page-header__actions">
+                        <x-ds.button :href="route('sell.start')" size="lg" iconRight="arrow-right">Sell on Emall</x-ds.button>
+                        <x-ds.button :href="route('help.index')" size="lg" variant="quiet">How Emall works</x-ds.button>
+                    </div>
+                    @unless ($signedIn)
+                        <p class="ds-hero__note">Have an InfoDot account? <a href="{{ \App\Support\CentralSignIn::login() }}">Sign in</a> now and your Emall account is ready when the first stores open.</p>
+                    @endunless
+                </div>
+            @endif
             @if ($feature)
                 @php($fp = $feature['product'])
                 <div class="ds-hero__feature">
@@ -53,7 +69,8 @@
         </div>
     </section>
 
-    {{-- Intent: say what you need, in one row. Popular searches follow it when there are real ones. --}}
+    {{-- Intent: say what you need, in one row. Popular searches follow it when there are real ones. Left out while nothing is listed: the assistant would only answer "nothing". --}}
+    @if ($open)
     <section class="home-ask" aria-label="Ask Emall">
         <div class="ds-container home-ask__row">
             <form class="home-ask__form" method="get" action="{{ route('assistant') }}">
@@ -74,6 +91,25 @@
             @endif
         </div>
     </section>
+    @else
+    {{-- While the shop is opening: what each kind of visitor can do today, in two ruled columns on the same sunken band the ask row uses. --}}
+    <section class="home-ask home-next" aria-label="What you can do now">
+        <div class="ds-container">
+            <div class="home-next__cols">
+                <div class="home-next__col">
+                    <h2>If you sell</h2>
+                    <p>Open a store with your InfoDot account. The fees, returns rule and payout timing are written down before you are asked for anything.</p>
+                    <a href="{{ route('sell.start') }}">What selling involves</a>
+                </div>
+                <div class="home-next__col">
+                    <h2>If you buy</h2>
+                    <p>Nothing is listed yet. Read how prices, delivery and returns work, so the first label you see makes sense.</p>
+                    <a href="{{ route('help.index') }}">Read the help pages</a>
+                </div>
+            </div>
+        </div>
+    </section>
+    @endif
 
     <div class="ds-container disc-home">
         {{-- Returning shoppers: their own history, private to them. --}}

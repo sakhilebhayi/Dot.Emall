@@ -33,8 +33,7 @@
             @endforeach
         </div>
     @else
-        <x-ds.empty-state title="No categories with products yet" icon="grid">A category appears here once a store has an approved listing in it.
-            <x-slot:actions><x-ds.button :href="route('products.index')" variant="quiet">See all products</x-ds.button></x-slot:actions>
-        </x-ds.empty-state>
+        {{-- EA-5 (U-01): no "See all products" here; with no category in use that list is empty too, so the way on is selling, help or signing in. --}}
+        <x-disc-opening title="No categories with products yet" icon="grid">Emall is opening and sellers are setting up their stores. A category appears here once a store has an approved listing in it.</x-disc-opening>
     @endif
 </x-store-layout>

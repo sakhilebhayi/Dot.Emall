@@ -29,7 +29,8 @@ class RouteBlocksTest extends TestCase
         $this->assertSame('/search', parse_url(route('search'), PHP_URL_PATH));
         $this->assertSame('/search/suggest', parse_url(route('search.suggest'), PHP_URL_PATH));
         $this->get('/search/suggest?q=ab')->assertOk()->assertJsonStructure(['products', 'categories']);
-        $this->get('/search?q=nothing-matches-this')->assertOk()->assertSee('Nothing matches that');
+        // The search page itself answers (an empty test catalogue gets the EA-5 opening message rather than "Nothing matches that").
+        $this->get('/search?q=nothing-matches-this')->assertOk()->assertSee('Nothing is for sale yet');
     }
 
     public function test_the_aliases_open_the_page_they_alias_for_the_people_it_is_for(): void

@@ -31,7 +31,8 @@ class HomePageTest extends TestCase
     {
         $page = $this->get('/')->assertOk();
 
-        $page->assertSee('Shop with the total in sight')->assertSee('Ask Emall');
+        // EA-5 (U-01): an empty shop leads with "Emall is opening" and drops the ask row, whose answer could only be "nothing" (EmptyShopTest).
+        $page->assertSee('Emall is opening')->assertDontSee('id="home-ask"', false);
         $page->assertDontSee('id="categories"', false);
         foreach (['New arrivals', 'Trending now', 'Collections', 'Stores with a track record', 'Continue where you left off', 'Buy again', 'Popular searches'] as $absent) {
             $page->assertDontSee($absent);

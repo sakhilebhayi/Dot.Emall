@@ -19,11 +19,13 @@
         @endif
     </form>
 
-    @if ($stores->isEmpty())
-        <x-ds.empty-state title="No stores match" icon="store">
-            @if ($q !== '' || $region !== '' || $category) Try fewer filters, or a different spelling. @else No store has listed anything for sale yet. @endif
+    @if ($stores->isEmpty() && ($q !== '' || $region !== '' || $category))
+        <x-ds.empty-state title="No stores match" icon="store">Try fewer filters, or a different spelling.
             <x-slot:actions><x-ds.button :href="route('stores.index')" variant="quiet">See all stores</x-ds.button></x-slot:actions>
         </x-ds.empty-state>
+    @elseif ($stores->isEmpty())
+        {{-- EA-5 (U-01): with no filter set, "See all stores" would reload this same empty page. --}}
+        <x-disc-opening title="No stores are open yet">Emall is opening and sellers are setting up their stores. A store is listed here once it has something for sale.</x-disc-opening>
     @else
         <p class="ds-toolbar__count" aria-live="polite">{{ number_format($stores->total()) }} {{ \Illuminate\Support\Str::plural('store', $stores->total()) }}</p>
         <ul class="st-grid">
