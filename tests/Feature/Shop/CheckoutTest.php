@@ -135,6 +135,12 @@ class CheckoutTest extends TestCase
         $page->assertSee('77 Typed Street Kept')->assertSee('typed.kept@example.test')->assertSee('0821234567')->assertSee('Johannesburg')
             ->assertSee('Choose one of the nine provinces.')->assertSee('A South African postal code is four digits.')
             ->assertSee('Please check these before going on');
+
+        // EA-5 keyboard walk: the summary is focused when the page comes back, and each line jumps to the field it is about.
+        $page->assertSee('id="form-errors" tabindex="-1" data-focus-on-load', false)
+            ->assertSee('<a href="#addr-province">Choose one of the nine provinces.</a>', false)
+            ->assertSee('<a href="#addr-postal_code">A South African postal code is four digits.</a>', false)
+            ->assertSee('aria-describedby="addr-postal_code-error"', false);
     }
 
     public function test_a_price_that_moved_stops_the_order_and_shows_the_new_total_without_losing_the_address(): void

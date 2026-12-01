@@ -209,7 +209,8 @@
 .disc-assist__form { display: grid; gap: var(--s-3); }
 .disc-assist__row { display: grid; gap: var(--s-3); justify-items: start; }
 .disc-assist__answer { display: grid; gap: var(--s-4); scroll-margin-top: 10rem; }
-.disc-assist__answer:focus { outline: none; }
+/* A-03 (EA-5): the answer is focused by script when it arrives (tabindex -1) so a screen reader reads it; a keyboard user now sees where focus went. A mouse user still gets no ring (base.css :focus:not(:focus-visible)). */
+.disc-assist__answer:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--s-2); border-radius: var(--r-control); }
 .disc-msg { display: grid; gap: var(--s-3); padding-block: var(--s-4); border-top: 1px solid var(--line); }
 .disc-msg__who { font-weight: 700; font-size: var(--text-sm); color: var(--ink-2); }
 .disc-msg--you p:last-child { font-size: var(--text-md); }
