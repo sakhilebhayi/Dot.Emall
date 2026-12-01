@@ -17,19 +17,28 @@ name: Deploy to Production
 #           local host-before-adopt-* branch) WITHOUT deleting anything untracked
 #           (.env, storage/, database/, uploads) and then continues as a deploy,
 #           except that pending migrations are only LISTED unless `migrate` is
-#           also given (the rollback copy covers a SQLite file, not PostgreSQL).
+#           also given.
 #   deploy  Every release after that: needs the checkout on this pipeline.
 #
 # What a run does, in order:
+#   0. Refuses a run not started from main (EA-3 O-01) and records the commit
+#      this run started on (github.sha). Everything below uses that one commit:
+#      the CI gate tests it, the runner builds the frontend from it, and the
+#      host checks out exactly it.
 #   1. CI gate (ci.yml): the PHPUnit suite.
 #   2. Builds the frontend on the runner (the host has no Node), checks that
 #      public/build/manifest.json exists, and syncs it to public/build.incoming
 #      on the host.
-#   3. On the host: rollback copy, maintenance mode, code to origin/main,
+#   3. On the host: rollback copy of the files; a check that origin/main is still
+#      the tested commit (if main moved, the run stops BEFORE maintenance mode);
+#      maintenance mode; a consistent SQLite restore point (VACUUM INTO, then
+#      PRAGMA integrity_check; EA-3 O-02; if it cannot be taken the site comes
+#      straight back up and nothing changes); code to the tested commit,
 #      composer install, production invariants (APP_DEBUG forced false; APP_ENV
 #      forced to production; a warning, not a change, for an http APP_URL), swap
 #      in the new public/build, keep the docroot's build/ in step, migrations,
-#      caches, back up.
+#      caches, back up, then the database settings check (emall:db-check: WAL,
+#      busy timeout, IMMEDIATE transactions; a warning, never a failure).
 #   4. Cron lines, through the account's shared crontab block (see the step).
 #      This release's lines (decided from the deployed code on every run, see the
 #      step): the scheduler line (routes/console.php schedules orders:expire-unpaid,
@@ -89,12 +98,26 @@ jobs:
     outputs:
       mode: ${{ steps.in.outputs.mode }}
       migrate: ${{ steps.in.outputs.migrate }}
+      sha: ${{ steps.in.outputs.sha }}
     steps:
       - id: in
         env:
           CONFIRM: ${{ github.event.inputs.confirm }}
           MIGRATE_INPUT: ${{ github.event.inputs.migrate }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
         run: |
+          # EA-3 O-01: production gets exactly the commit the CI gate below tests and the build below builds, and only
+          # from main. A run started from another branch (or a tag) is refused here, before anything is spent.
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from main (it was started from $RUN_REF). Nothing was run."; exit 1
+          fi
+          case "$RUN_SHA" in
+            *[!0-9a-f]*|'') echo "::error::unexpected commit id [$RUN_SHA]"; exit 1 ;;
+          esac
+          [ "${#RUN_SHA}" -eq 40 ] || { echo "::error::unexpected commit id [$RUN_SHA]"; exit 1; }
+          echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
+          echo "== Release commit: $RUN_SHA (main)"
           case "$CONFIRM" in
             deploy|adopt) ;;
             *) echo '::error::Confirmation input must be exactly "deploy" or "adopt" -- aborting.'; exit 1 ;;
@@ -120,6 +143,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The commit the CI gate tested (EA-3 O-01), never a later main.
+          ref: ${{ needs.confirm.outputs.sha }}
+
+      - name: Check the build commit
+        env:
+          DEPLOY_SHA: ${{ needs.confirm.outputs.sha }}
+        run: |
+          [ "$(git rev-parse HEAD)" = "$DEPLOY_SHA" ] || { echo "::error::the runner checked out $(git rev-parse HEAD), not the tested $DEPLOY_SHA"; exit 1; }
+          echo "== Building the frontend from $DEPLOY_SHA"
 
       - uses: actions/setup-node@v4
         with:
@@ -208,6 +241,7 @@ jobs:
               DEPLOY_PATH="$APP_PATH" \
               MODE="${{ needs.confirm.outputs.mode }}" \
               MIGRATE="${{ needs.confirm.outputs.migrate }}" \
+              DEPLOY_SHA="${{ needs.confirm.outputs.sha }}" \
               REPO_URL="$REPO_URL" \
               'bash -s' <<'DEPLOY'
           set -euo pipefail
@@ -216,11 +250,19 @@ jobs:
           DOCROOT="$(dirname "$DEPLOY_PATH")"
           APPDIR="$(basename "$DEPLOY_PATH")"
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          SNAPSHOT=""
+          case "$DEPLOY_SHA" in *[!0-9a-f]*|'') echo "::error::no valid tested commit id was passed to the host"; exit 1 ;; esac
+          [ "${#DEPLOY_SHA}" -eq 40 ] || { echo "::error::no valid tested commit id was passed to the host"; exit 1; }
+          # One value from the host .env (last line wins, surrounding quotes dropped); empty when absent.
+          envval() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/" || true; }
 
           [ -f .env ] || { echo "::error::$DEPLOY_PATH has no .env. This pipeline updates an install the owner has already prepared (docs/deployment.md, prerequisites); it does not create the .env."; exit 1; }
           [ -d public/build.incoming ] || { echo "::error::the staged frontend (public/build.incoming) is missing -- the upload step did not run."; exit 1; }
 
           # ---- rollback copy, outside every web root; the newest three are kept
+          # FILES ONLY since EA-3: it still contains the SQLite file, but tar copies a live file (and its -wal/-shm)
+          # while the site is serving, so that copy can be torn or miss recent commits. The database restore point
+          # is the VACUUM INTO snapshot taken after maintenance mode starts (below).
           BACKUP="$HOME/dot-emall-$MODE-$STAMP.tgz"
           tar czf "$BACKUP" --exclude=./vendor --exclude=./node_modules --exclude=./storage/logs --exclude=./public/build --exclude=./public/build.incoming .
           chmod 600 "$BACKUP"
@@ -266,27 +308,90 @@ jobs:
 
           # A failure leaves the site exactly as it is -- DOWN if maintenance
           # mode had started -- and says which, with the way back.
-          trap 'if [ -f storage/framework/down ]; then echo "::error::The deploy failed AFTER maintenance mode started. The site was left DOWN on purpose. Rollback copy: $BACKUP. Read the log above (and storage/logs/laravel.log on the host), fix the cause and run this workflow again, or restore the copy and run: php artisan up"; else echo "::error::The deploy failed BEFORE maintenance mode started; the site is still serving the previous release. Rollback copy: $BACKUP."; fi' ERR
+          trap 'if [ -f storage/framework/down ]; then echo "::error::The deploy failed AFTER maintenance mode started. The site was left DOWN on purpose. Rollback copy: $BACKUP. Database restore point: ${SNAPSHOT:-none taken}. Read the log above (and storage/logs/laravel.log on the host), fix the cause and run this workflow again, or restore (docs/deployment.md) and run: php artisan up"; else echo "::error::The deploy failed BEFORE maintenance mode started; the site is still serving the previous release. Rollback copy: $BACKUP."; fi' ERR
 
           # Git hooks on the host never run during a release. The Forms host's old
           # checkout carried a Git LFS post-checkout hook but no git-lfs, so its
           # first adopt died on `git checkout` AFTER maintenance mode started.
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null
 
+          # ---- maintenance mode, remembering whether THIS run started it (a site left down on purpose by an earlier
+          # failed run stays down if this run stops early; one this run took down comes back up).
+          WAS_DOWN=no
+          [ -f storage/framework/down ] && WAS_DOWN=yes
+          go_down() { $PHP artisan down --retry=30 || true; }
+          # Stop BEFORE anything changed: bring the site back if this run took it down, print why, fail.
+          NEW_GIT=no
+          abort_unchanged() {
+            if [ "$NEW_GIT" = "yes" ]; then rm -rf .git; fi
+            if [ "$WAS_DOWN" = "no" ] && [ -f storage/framework/down ]; then $PHP artisan up || true; fi
+            trap - ERR
+            echo "::error::$1 Nothing was changed; the site serves the previous release (unless an earlier run left it down)."
+            exit 1
+          }
+
+          # ---- SQLite restore point (EA-3 O-02), taken AFTER `artisan down` so no web write lands between the copy and
+          # the migrations, and BEFORE the code changes. `VACUUM INTO` writes a consistent copy even with the WAL in use
+          # (tar cannot: it can be torn, and misses what is still in the -wal file); the copy is then opened and must
+          # pass PRAGMA integrity_check. Plain PHP and PDO (the host may have no sqlite3 CLI), independent of the
+          # release's own code. Mode 600, in $HOME (outside every web root), newest three kept. A failure brings the
+          # site straight back up on the previous release and stops the deploy. The read takes no write lock, so the
+          # queue worker or scheduler are never blocked by it. Restore steps: docs/deployment.md.
+          sqlite_snapshot() {
+            local DBC FILE OUT
+            DBC="$(envval DB_CONNECTION)"
+            [ -n "$DBC" ] || DBC=sqlite
+            if [ "$DBC" != "sqlite" ]; then
+              echo "== Database is '$DBC', not SQLite: no snapshot taken here; take a database dump before deploying (docs/deployment.md)."
+              return 0
+            fi
+            FILE="$(envval DB_DATABASE)"
+            [ -n "$FILE" ] || FILE="database/database.sqlite"
+            case "$FILE" in /*) ;; *) FILE="$DEPLOY_PATH/$FILE" ;; esac
+            if [ -f "$FILE" ] && [ ! -s "$FILE" ]; then
+              echo "== Database file is empty (a new install): nothing to snapshot."
+              return 0
+            fi
+            OUT="$HOME/dot-emall-db-$MODE-$STAMP.sqlite"
+            if ! ( umask 077; DB_FILE="$FILE" DB_OUT="$OUT" $PHP -r '
+                $src = getenv("DB_FILE"); $out = getenv("DB_OUT");
+                if (! is_file($src)) { fwrite(STDERR, "no database file at the DB_DATABASE path\n"); exit(1); }
+                $db = new PDO("sqlite:".$src, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 30]);
+                $db->exec("PRAGMA busy_timeout = 30000");
+                $db->exec("VACUUM INTO ".$db->quote($out));
+                $copy = new PDO("sqlite:".$out, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+                $check = (string) $copy->query("PRAGMA integrity_check")->fetchColumn();
+                if ($check !== "ok") { fwrite(STDERR, "integrity_check: ".$check."\n"); exit(1); }
+                echo (int) $copy->query("SELECT count(*) FROM sqlite_master WHERE type = \x27table\x27")->fetchColumn();
+              ' > "$HOME/.dot-emall-snapshot.out" ); then
+              rm -f "$OUT" "$HOME/.dot-emall-snapshot.out"
+              abort_unchanged "The SQLite restore point could not be taken (see the line above)."
+            fi
+            chmod 600 "$OUT"
+            SNAPSHOT="$OUT"
+            ls -1t "$HOME"/dot-emall-db-*.sqlite | tail -n +4 | xargs -r rm -f
+            echo "== Database restore point: ~/${OUT#"$HOME"/} ($(du -h "$OUT" | cut -f1), $(cat "$HOME/.dot-emall-snapshot.out") tables, integrity ok)  [restore: docs/deployment.md]"
+            rm -f "$HOME/.dot-emall-snapshot.out"
+          }
+
           # ---- code
           if [ ! -d .git ]; then
             if [ "$MODE" != "adopt" ]; then
               echo "::error::$DEPLOY_PATH is not a git checkout yet. Run drift.yml, read it, then run this workflow once with confirm=adopt."; exit 1
             fi
-            $PHP artisan down --retry=30 || true
             git init -q
+            NEW_GIT=yes
             git remote add origin "$REPO_URL"
             git fetch -q origin main
-            git reset -q origin/main
+            [ "$(git rev-parse origin/main)" = "$DEPLOY_SHA" ] || { abort_unchanged "main moved since this run started (now $(git rev-parse --short origin/main 2>/dev/null || echo unknown), tested ${DEPLOY_SHA:0:7}). Run the workflow again."; }
+            go_down
+            sqlite_snapshot
+            git reset -q "$DEPLOY_SHA"
             echo "== Tracked files that differ on the host (replaced by main; copies are in the rollback tar):"
             git status --short | grep -v '^??' || echo "   (none)"
             git checkout -q -- .
-            git checkout -q -B main origin/main
+            git checkout -q -B main "$DEPLOY_SHA"
+            NEW_GIT=no
           else
             echo "== Current release: $(git rev-parse --short HEAD)"
             if [ "$MODE" = "adopt" ]; then
@@ -303,11 +408,18 @@ jobs:
               git status --short | grep -v '^??' | head -40 || echo "   (none)"
             fi
             git fetch -q origin main
-            $PHP artisan down --retry=30 || true
-            git reset --hard origin/main
-            git checkout -q -B main origin/main
+            # EA-3 O-01: ship exactly the commit the CI gate tested and the runner built. If main moved while the gate
+            # ran, stop here, before maintenance mode: the site keeps serving the current release.
+            if [ "$(git rev-parse origin/main)" != "$DEPLOY_SHA" ]; then
+              abort_unchanged "main moved since this run started (now $(git rev-parse --short origin/main), tested ${DEPLOY_SHA:0:7}). Run the workflow again."
+            fi
+            go_down
+            sqlite_snapshot
+            git reset -q --hard "$DEPLOY_SHA"
+            git checkout -q -B main "$DEPLOY_SHA"
           fi
-          echo "== Code: $(git rev-parse --short HEAD)"
+          [ "$(git rev-parse HEAD)" = "$DEPLOY_SHA" ] || { echo "::error::the host is at $(git rev-parse --short HEAD), not the tested ${DEPLOY_SHA:0:7}."; exit 1; }
+          echo "== Code: $(git rev-parse --short HEAD) (the commit CI tested)"
 
           # ---- files on the host that main does not have
           # Untracked files survive a takeover on purpose (.env, uploads, local
@@ -422,6 +534,11 @@ jobs:
           $PHP artisan up
           trap - ERR
           echo "== Deployed: $(git rev-parse --short HEAD)"
+
+          # ---- database settings (EA-3 P-01): WAL, busy timeout, IMMEDIATE transactions. Read-only, after `up`, and
+          # never fails the release: a wrong setting is a warning to fix in .env, not a reason to keep the site down.
+          echo "== Database settings:"
+          $PHP artisan emall:db-check || echo "::warning::emall:db-check reported a problem (above): concurrent checkouts and payment webhooks can fail with 'database is locked'. Fix the DB_* lines in the host .env."
           DEPLOY
 
       - name: Install the cron lines
@@ -614,7 +731,7 @@ jobs:
             ""|"/"|*.*) echo "::warning::app-folder probe skipped: the app folder name is [$KEY], not a folder key under the docroot."; exit 0 ;;
           esac
           BAD=0
-          for P in .env .env.bak-secrets artisan composer.json composer.lock database/database.sqlite storage/logs/laravel.log vendor/autoload.php phpunit.xml; do
+          for P in .env .env.bak-secrets artisan composer.json composer.lock database/database.sqlite database/database.sqlite-wal database/database.sqlite-shm storage/logs/laravel.log vendor/autoload.php phpunit.xml; do
             CODE=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$SITE_URL/$KEY/$P" || true)
             if [ "$CODE" = "200" ]; then echo "EXPOSED 200 /$KEY/$P"; BAD=1; else echo "${CODE:-000} /$KEY/$P"; fi
           done

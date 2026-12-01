@@ -15,7 +15,7 @@ Merge order: the CI PR (#5) first, then the deploy-pipeline PR. If the deploy PR
 ## Prerequisites (do these once; none is done by the pipeline)
 
 1. **DNS.** An A or CNAME record for `emall.infodot.co.za` pointing at the cPanel host, and a valid TLS certificate (AutoSSL) so `https://emall.infodot.co.za` answers. The smoke check and `APP_URL` assume https.
-2. **cPanel subdomain and docroot.** Create the subdomain `emall.infodot.co.za` with document root `~/emall.infodot.co.za`. Select PHP 8.4 for it (the code requires `^8.3`, CI runs 8.4) with the extensions Laravel and the database driver typically need (`pdo_pgsql` or `pdo_sqlite`, `mbstring`, `intl`, `bcmath`, `curl`, `xml`, `zip`). The host needs `git`, `composer`, `rsync` and `flock`; it has no Node, which is why the build happens on the runner.
+2. **cPanel subdomain and docroot.** Create the subdomain `emall.infodot.co.za` with document root `~/emall.infodot.co.za`. Select PHP 8.4 or later for it (the code requires `^8.3`, CI runs 8.4, and Laravel issues the `BEGIN IMMEDIATE` transactions the SQLite database relies on only from PHP 8.4; `php artisan emall:db-check` fails on an older PHP) with the extensions Laravel and the database driver need (`pdo_sqlite`, `mbstring`, `intl`, `bcmath`, `curl`, `xml`, `zip`). The host needs `git`, `composer`, `rsync` and `flock`; it has no Node, which is why the build happens on the runner.
 3. **Folder layout** (the layout already live for Dot.Mines and Dot.Dopemine and used by Dot.Central's bootstrap): the docroot is `~/emall.infodot.co.za`, the repository lives at `~/emall.infodot.co.za/emall` (that path is `DEPLOY_PATH`), and the docroot holds a front controller shim, a copy of `public/.htaccess` and symlinks into the app's `public/`:
    ```
    cd ~/emall.infodot.co.za
@@ -26,7 +26,7 @@ Merge order: the CI PR (#5) first, then the deploy-pipeline PR. If the deploy PR
    ```
    and, after the first adopt, `cp emall/public/.htaccess .htaccess`. This is the Dot.Central convention; I could not inspect the host, so confirm it against how `central.infodot.co.za` is wired. The pipeline itself guarantees `~/emall.infodot.co.za/build`, `fonts` and `images` (each a symlink into `emall/public/`, or a mirrored copy if a real directory is already there), and its smoke check requests the built CSS and JavaScript, both self-hosted font files (200 and more than 10 kB) and the logo images. Remove any "coming soon" `index.html` from the docroot, or it will win over `index.php`.
 4. **An empty, prepared app folder** (first install only): create `~/emall.infodot.co.za/emall/` containing the `.env` (next item) and an empty `public/` directory. The adopt run turns it into a checkout of `main` without touching the `.env`, `storage/` or `database/`. The pipeline refuses to run without a `.env` and does not create one.
-5. **Database.** The app's `.env.example` points at PostgreSQL (`DB_CONNECTION=pgsql`, database `infodot`). Give this platform its **own** database and user (cPanel PostgreSQL or MySQL Databases; a MySQL host needs `DB_CONNECTION=mysql`). Dot.Central chose SQLite for itself on 2026-10-16; that is also workable here (`DB_CONNECTION=sqlite`, `DB_DATABASE=/home/<user>/emall.infodot.co.za/emall/database/database.sqlite`, create the empty file). **Decide this before the first `migrate`.** The rollback tarball covers a SQLite file but not PostgreSQL or MySQL: take a cPanel backup (or `pg_dump`) first.
+5. **Database.** Production runs on **SQLite** (about 2.2 MB in late 2026): `DB_CONNECTION=sqlite`, `DB_DATABASE=/home/<user>/emall.infodot.co.za/emall/database/database.sqlite` (an absolute path; create the empty file before the first `migrate`). Sessions, cache and the queue live in the same file. The settings concurrent writers need are the defaults in `config/database.php` (EA-3): WAL journal, a 5 s busy timeout, `synchronous=NORMAL` and `IMMEDIATE` transactions; leave the `DB_BUSY_TIMEOUT`, `DB_JOURNAL_MODE`, `DB_SYNCHRONOUS` and `DB_TRANSACTION_MODE` keys out of the host `.env` unless there is a reason. WAL keeps two companion files beside the database (`database.sqlite-wal`, `-shm`); never copy the database file alone while the site runs (see Rollback for a consistent copy). Every deploy ends by printing `php artisan emall:db-check`. PostgreSQL remains supported (`DB_CONNECTION=pgsql`; CI runs the whole suite on it and search then uses its full-text engine), but the deploy's database restore point is SQLite-only: on PostgreSQL take a `pg_dump` before every deploy yourself.
 6. **The host `.env`** (mode 600, owner-written; the pipeline only forces `APP_DEBUG=false` and `APP_ENV=production` in it):
 
    | Key | Value |
@@ -67,7 +67,7 @@ No seeder is run by any step; the first account arrives through InfoDot sign-in 
 
 ## Every release after that
 
-`gh workflow run deploy.yml -f confirm=deploy`. The gate runs first; a red gate stops everything before the host is touched. A second run waits for the first (one concurrency group per platform, a running deploy is never cancelled; GitHub keeps at most one waiting run).
+`gh workflow run deploy.yml -f confirm=deploy`, **from `main`** (the workflow refuses any other branch or tag). The run ships exactly the commit it started on: the gate tests that commit, the runner builds the frontend from it, and the host checks out that SHA (`git reset --hard <sha>`, never `origin/main`). If `main` moved after the run started, the host step stops **before** maintenance mode with "main moved since this run started"; the site keeps serving and you simply run the workflow again. The gate runs first; a red gate stops everything before the host is touched. A second run waits for the first (one concurrency group per platform, a running deploy is never cancelled; GitHub keeps at most one waiting run).
 
 ## What the cron and queue step installs
 
@@ -99,7 +99,28 @@ To recover: read the failing step's log, fix the cause, and **run the workflow a
 
 ## Rollback
 
-Before maintenance mode, every run writes `~/dot-emall-<mode>-<UTC time>.tgz` (mode 600, outside every web root): the app folder without `vendor/`, `node_modules/`, `storage/logs` and the build. The newest three are kept. To restore: stop writes (maintenance mode is already on after a failure), `tar xzf ~/dot-emall-<...>.tgz -C ~/emall.infodot.co.za/emall`, `composer install --no-dev`, rebuild the caches (`php artisan config:cache`, `route:cache`, `view:cache`, `event:cache`), then `php artisan up`. Code only: a migration that already ran is not undone, and a PostgreSQL or MySQL database is **not** in the tarball. A SQLite file is. Host-only migration files found at deploy time are moved to `~/dot-emall-quarantine-<time>/`, never deleted.
+Every run leaves two restore points, both mode 600 in the account's home directory (outside every web root), the newest three of each kept:
+
+- **Database: `~/dot-emall-db-<mode>-<UTC time>.sqlite`** (EA-3). Taken right **after** `artisan down` and **before** the code changes or any migration runs, with SQLite's `VACUUM INTO` through PHP's PDO (no `sqlite3` CLI needed). That gives a consistent copy even with the WAL in use, and the copy must pass `PRAGMA integrity_check` before the deploy goes on. If it cannot be taken (missing file, full disk, a failed check), the run brings the site straight back up on the previous release and fails without changing anything. The log line names it: `== Database restore point: ~/dot-emall-db-...sqlite (size, N tables, integrity ok)`.
+- **Files: `~/dot-emall-<mode>-<UTC time>.tgz`.** Taken before maintenance mode: the app folder without `vendor/`, `node_modules/`, `storage/logs` and the build. It still contains the SQLite file, but that copy was made from a live database while the site was serving (and may lack what was still in `database.sqlite-wal`). **It is not the database restore point;** use the `.sqlite` snapshot.
+
+To restore the database (for example after a bad migration):
+
+```
+cd ~/emall.infodot.co.za/emall
+php artisan down                                   # already down after a failed run
+DB=$(grep '^DB_DATABASE=' .env | tail -1 | cut -d= -f2- | tr -d '"')   # the live file
+php -r '$c = new PDO("sqlite:".$argv[1]); $c->exec("VACUUM INTO ".$c->quote($argv[2]));' "$DB" ~/dot-emall-kept-before-restore-$(date -u +%Y%m%dT%H%M%SZ).sqlite   # keep what is being replaced (consistent, WAL included)
+php -r '$c = new PDO("sqlite:".$argv[1]); echo $c->query("PRAGMA integrity_check")->fetchColumn(), PHP_EOL;' ~/dot-emall-db-<...>.sqlite   # must print ok
+rm -f "$DB-wal" "$DB-shm"                          # the WAL belongs to the file being replaced
+cp ~/dot-emall-db-<...>.sqlite "$DB" && chmod 600 "$DB"
+php artisan emall:db-check                         # WAL comes back on the first connection
+php artisan up
+```
+
+Restore the code to the matching release too (the snapshot holds the schema of the release **before** the run): either `git reset --hard <previous sha>` (the log's `== Current release:` line) or the tarball (`tar xzf ~/dot-emall-<...>.tgz -C ~/emall.infodot.co.za/emall`), then `composer install --no-dev` and rebuild the caches (`php artisan config:cache`, `route:cache`, `view:cache`, `event:cache`). Anything written between the snapshot and the restore is lost, which is why the snapshot is taken with the site down. The nightly encrypted copy (InfoDot `backups.yml`, also through SQLite's online-backup API) is the other restore point; it can be up to a day old.
+
+On PostgreSQL there is no automatic database restore point: take a `pg_dump` first. Host-only migration files found at deploy time are moved to `~/dot-emall-quarantine-<time>/`, never deleted.
 
 ## Reading the log
 
@@ -111,7 +132,7 @@ Before maintenance mode, every run writes `~/dot-emall-<mode>-<UTC time>.tgz` (m
 
 - The pipeline updates an install the owner has prepared; it does not create the `.env`, the database, the subdomain, the docroot shim or the DNS. There is no `bootstrap.yml` here (Dot.Central has one); the manual steps above stand in for it.
 - The first `schedule:run` or queue worker finds whatever is already due or queued. On a brand-new database that is nothing.
-- No Dot.Brain guardian health document, no scheduler heartbeat probe (so no `scheduler-watchdog.yml`), no database backups beyond the rollback tarball. Those need app changes and are not part of this pipeline.
+- No Dot.Brain guardian health document and no scheduler heartbeat probe (so no `scheduler-watchdog.yml`). Database copies: the per-deploy SQLite snapshot (Rollback) and InfoDot's nightly encrypted backup.
 - A shared cPanel host cannot run Reverb or any daemon (see above).
 - `crontab -l` can transiently answer empty on this host; the step retries and refuses to write rather than guess. A red cron step is safe to re-run.
 - Order, cart and review features are fully synchronous. There is no payment provider in the app, so nothing here moves money.
