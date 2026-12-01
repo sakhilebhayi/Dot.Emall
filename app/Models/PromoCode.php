@@ -37,9 +37,10 @@ class PromoCode extends Model
      * Why this code cannot be used on a store's part of a cart worth $itemsCents with this buyer, or null when it can
      * (App\Services\Seller\PromoRules holds the rules; the cart preview and checkout both ask it).
      */
-    public function refusalFor(int $itemsCents, ?int $userId = null, ?string $guestEmail = null): ?string
+    /** @param  array{ip?: string, session?: string}  $guestMarks  a guest's keyed client markers (EA-1 F-09) */
+    public function refusalFor(int $itemsCents, ?int $userId = null, ?string $guestEmail = null, array $guestMarks = []): ?string
     {
-        return app(PromoRules::class)->refusal($this, $itemsCents, $userId, $guestEmail);
+        return app(PromoRules::class)->refusal($this, $itemsCents, $userId, $guestEmail, $guestMarks);
     }
 
     public function orders(): HasMany

@@ -25,6 +25,13 @@ return [
 
         // D-4: unpaid (payment-required) orders one buyer or one guest e-mail may hold at once.
         'max_unpaid_orders' => (int) env('EMALL_MAX_UNPAID_ORDERS', 3),
+
+        // EA-1 F-01: a guest's e-mail is whatever they type, so unpaid guest orders are also capped per client address
+        // and per browser session (keyed hashes, never the raw address), and the quantity of one variant held in unpaid
+        // guest orders is capped per client. 0 switches a cap off. Signed-in buyers keep the per-buyer cap above.
+        'max_unpaid_guest_orders_per_ip' => (int) env('EMALL_MAX_UNPAID_GUEST_ORDERS_PER_IP', 3),
+        'max_unpaid_guest_orders_per_session' => (int) env('EMALL_MAX_UNPAID_GUEST_ORDERS_PER_SESSION', 2),
+        'max_held_per_variant' => (int) env('EMALL_MAX_HELD_PER_VARIANT', 20),
     ],
 
     // D-2: platform commission on the item value of a seller group. Default 0: no business term is invented.

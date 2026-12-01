@@ -23,9 +23,11 @@ use App\Services\Paystack\PaystackConfig;
 use App\Services\Shipping\Region;
 use App\Services\Shipping\ShippingOption;
 use App\Services\Shipping\ShippingQuote;
+use App\Support\Actor;
 use App\Support\Money;
 use App\Support\Shop;
 use App\Support\Throttles;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -82,10 +84,11 @@ class CheckoutService
      *
      * @param  array<int, array{variant_id: int, quantity: int}>  $lines
      * @param  array<string, mixed>  $input
+     * @param  string|null  $session  the browser session's anonymous token (Actor), for the per-session caps
      *
      * @throws CheckoutException
      */
-    public function placeAsGuest(string $email, array $lines, array $input, ?string $token = null, ?string $ip = null): Order
+    public function placeAsGuest(string $email, array $lines, array $input, ?string $token = null, ?string $ip = null, ?string $session = null): Order
     {
         $email = mb_strtolower(trim($email));
 
@@ -93,10 +96,18 @@ class CheckoutService
             throw new CheckoutException('Enter a valid e-mail address so we can send your order link.');
         }
 
-        return $this->run(null, $email, $lines, $input, $token, $ip);
+        $marks = [
+            'ip' => filled($ip) ? Actor::hashForCheckoutIp((string) $ip) : null,
+            'session' => filled($session) ? Actor::hashForCheckoutSession((string) $session) : null,
+        ];
+
+        return $this->run(null, $email, $lines, $input, $token, $ip, $marks);
     }
 
-    private function run(?User $buyer, ?string $guestEmail, ?array $guestLines, array $input, ?string $token, ?string $ip): Order
+    /**
+     * @param  array{ip: ?string, session: ?string}  $marks  a guest's keyed client markers (empty for a signed-in buyer)
+     */
+    private function run(?User $buyer, ?string $guestEmail, ?array $guestLines, array $input, ?string $token, ?string $ip, array $marks = ['ip' => null, 'session' => null]): Order
     {
         // Idempotency comes first: a replay arrives with an already-emptied
         // cart, which must not read as "your cart is empty".
@@ -129,7 +140,7 @@ class CheckoutService
         }
 
         try {
-            $order = $this->createOrder($buyer, $guestEmail, $guestLines, $input, $cartItemIds, $token);
+            $order = $this->createOrder($buyer, $guestEmail, $guestLines, $input, $cartItemIds, $token, $marks);
         } catch (PromoRejectedException $e) {
             // Counted here, after the transaction has rolled back, so the
             // guess is remembered whatever the cache store is.
@@ -213,9 +224,10 @@ class CheckoutService
         }
     }
 
-    private function createOrder(?User $buyer, ?string $guestEmail, ?array $guestLines, array $input, Collection $cartItemIds, ?string $token): Order
+    /** @param  array{ip: ?string, session: ?string}  $marks */
+    private function createOrder(?User $buyer, ?string $guestEmail, ?array $guestLines, array $input, Collection $cartItemIds, ?string $token, array $marks): Order
     {
-        return DB::transaction(function () use ($buyer, $guestEmail, $guestLines, $input, $cartItemIds, $token) {
+        return DB::transaction(function () use ($buyer, $guestEmail, $guestLines, $input, $cartItemIds, $token, $marks) {
             if ($buyer !== null) {
                 // Serialises this buyer's checkouts, so the unpaid-order cap below cannot be raced past.
                 User::query()->lockForUpdate()->find($buyer->id);
@@ -273,7 +285,11 @@ class CheckoutService
 
             $this->guardUnpaidCap($buyer, $guestEmail);
 
-            $promo = $this->resolvePromo($input['promo_code'] ?? null, $lines, $buyer, $guestEmail);
+            if ($buyer === null) {
+                $this->guardGuestHolds($guestEmail, $marks, $lines);
+            }
+
+            $promo = $this->resolvePromo($input['promo_code'] ?? null, $lines, $buyer, $guestEmail, $marks);
             [$snapshot, $region, $name, $phone, $addressLine] = $this->destination($buyer, $input);
 
             // One delivery choice per seller group, priced here and nowhere else.
@@ -309,6 +325,8 @@ class CheckoutService
                 'shipping_phone' => $phone,
                 'shipping_snapshot' => $snapshot,
                 'idempotency_key' => $token,
+                'buyer_ip_hash' => $buyer === null ? $marks['ip'] : null,
+                'buyer_session_hash' => $buyer === null ? $marks['session'] : null,
             ]);
 
             $groups = [];
@@ -406,16 +424,89 @@ class CheckoutService
             return;
         }
 
-        $open = Order::query()
+        $open = $this->awaitingPayment(Order::query())
             ->when($buyer !== null, fn ($q) => $q->where('user_id', $buyer->id), fn ($q) => $q->whereNull('user_id')->where('guest_email', $guestEmail))
-            ->where('requires_payment', true)
-            ->whereIn('payment_status', [PaymentStatus::Unpaid->value, PaymentStatus::Pending->value, PaymentStatus::Failed->value])
-            ->where('status', '!=', OrderStatus::Cancelled->value)
             ->count();
 
         if ($open >= $max) {
             throw new CheckoutException("You already have {$open} orders waiting for payment. Pay for one, or let it expire, before placing another.");
         }
+    }
+
+    /**
+     * EA-1 F-01: a guest's e-mail is whatever they type, so what one client may hold in unpaid orders is also capped per
+     * client address and per browser session (keyed hashes), and per variant across those markers.
+     *
+     * @param  array{ip: ?string, session: ?string}  $marks
+     * @param  Collection<int, array{variant: ProductVariant, product: Product, quantity: int}>  $lines
+     */
+    private function guardGuestHolds(?string $guestEmail, array $marks, Collection $lines): void
+    {
+        if (! $this->paystack->isConfigured()) {
+            return;
+        }
+
+        $caps = [
+            'ip' => (int) config('emall.checkout.max_unpaid_guest_orders_per_ip', 3),
+            'session' => (int) config('emall.checkout.max_unpaid_guest_orders_per_session', 2),
+        ];
+        $columns = ['ip' => 'buyer_ip_hash', 'session' => 'buyer_session_hash'];
+
+        foreach ($caps as $mark => $max) {
+            if ($max < 1 || $marks[$mark] === null) {
+                continue;
+            }
+
+            $open = $this->awaitingPayment(Order::query())->whereNull('user_id')->where($columns[$mark], $marks[$mark])->count();
+
+            if ($open >= $max) {
+                throw new CheckoutException($mark === 'ip'
+                    ? "{$open} orders from this connection are already waiting for payment. Pay for one of them (the link is in its e-mail), or let it expire, before placing another."
+                    : "This browser already has {$open} orders waiting for payment. Pay for one of them, or let it expire, before placing another.");
+            }
+        }
+
+        $maxHeld = (int) config('emall.checkout.max_held_per_variant', 20);
+
+        if ($maxHeld < 1) {
+            return;
+        }
+
+        $held = OrderItem::query()
+            ->whereIn('variant_id', $lines->map(fn (array $l) => $l['variant']->id)->all())
+            ->whereIn('order_id', $this->awaitingPayment(Order::query())->whereNull('user_id')->where(function ($q) use ($guestEmail, $marks, $columns) {
+                $q->where('guest_email', $guestEmail);
+
+                foreach ($columns as $mark => $column) {
+                    if ($marks[$mark] !== null) {
+                        $q->orWhere($column, $marks[$mark]);
+                    }
+                }
+            })->select('id'))
+            ->groupBy('variant_id')
+            ->selectRaw('variant_id, SUM(quantity) as held')
+            ->pluck('held', 'variant_id');
+
+        foreach ($lines as $line) {
+            $already = (int) ($held[$line['variant']->id] ?? 0);
+
+            if ($already + $line['quantity'] > $maxHeld) {
+                $name = $line['product']->name;
+
+                throw new CheckoutException($already > 0
+                    ? "Orders waiting for payment can hold at most {$maxHeld} of \"{$name}\", and {$already} are already held for you. Pay for those first, or lower the quantity."
+                    : "An order waiting for payment can hold at most {$maxHeld} of \"{$name}\". Lower the quantity, or sign in to buy more.");
+            }
+        }
+    }
+
+    /** Orders that must be paid and are still waiting for the money: the ones that hold stock. */
+    private function awaitingPayment(Builder $query): Builder
+    {
+        return $query
+            ->where('requires_payment', true)
+            ->whereIn('payment_status', [PaymentStatus::Unpaid->value, PaymentStatus::Pending->value, PaymentStatus::Failed->value])
+            ->where('status', '!=', OrderStatus::Cancelled->value);
     }
 
     /**
@@ -473,7 +564,8 @@ class CheckoutService
      *
      * @throws PromoRejectedException
      */
-    private function resolvePromo(?string $input, Collection $lines, ?User $buyer = null, ?string $guestEmail = null): ?PromoCode
+    /** @param  array{ip: ?string, session: ?string}  $marks */
+    private function resolvePromo(?string $input, Collection $lines, ?User $buyer = null, ?string $guestEmail = null, array $marks = ['ip' => null, 'session' => null]): ?PromoCode
     {
         $input = $input === null ? '' : trim($input);
 
@@ -500,7 +592,7 @@ class CheckoutService
                 ->sum(fn (array $l) => $l['quantity'] * Money::toCents($l['variant']->price));
 
             // The seller's conditions (minimum spend, a cap per buyer) answer with the same single message as every other refusal.
-            if ($promo->refusalFor($eligibleCents, $buyer?->id, $guestEmail) !== null) {
+            if ($promo->refusalFor($eligibleCents, $buyer?->id, $guestEmail, $buyer === null ? array_filter($marks) : []) !== null) {
                 continue;
             }
 
