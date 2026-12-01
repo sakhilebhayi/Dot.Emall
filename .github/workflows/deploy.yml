@@ -348,6 +348,10 @@ jobs:
             FILE="$(envval DB_DATABASE)"
             [ -n "$FILE" ] || FILE="database/database.sqlite"
             case "$FILE" in /*) ;; *) FILE="$DEPLOY_PATH/$FILE" ;; esac
+            if [ -f "$FILE" ] && [ ! -s "$FILE" ]; then
+              echo "== Database file is empty (a new install): nothing to snapshot."
+              return 0
+            fi
             OUT="$HOME/dot-emall-db-$MODE-$STAMP.sqlite"
             if ! ( umask 077; DB_FILE="$FILE" DB_OUT="$OUT" $PHP -r '
                 $src = getenv("DB_FILE"); $out = getenv("DB_OUT");
@@ -358,9 +362,7 @@ jobs:
                 $copy = new PDO("sqlite:".$out, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
                 $check = (string) $copy->query("PRAGMA integrity_check")->fetchColumn();
                 if ($check !== "ok") { fwrite(STDERR, "integrity_check: ".$check."\n"); exit(1); }
-                $tables = (int) $copy->query("SELECT count(*) FROM sqlite_master WHERE type = \x27table\x27")->fetchColumn();
-                if ($tables < 1) { fwrite(STDERR, "the copy has no tables\n"); exit(1); }
-                echo $tables;
+                echo (int) $copy->query("SELECT count(*) FROM sqlite_master WHERE type = \x27table\x27")->fetchColumn();
               ' > "$HOME/.dot-emall-snapshot.out" ); then
               rm -f "$OUT" "$HOME/.dot-emall-snapshot.out"
               abort_unchanged "The SQLite restore point could not be taken (see the line above)."

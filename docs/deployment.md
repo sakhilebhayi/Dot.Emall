@@ -110,7 +110,7 @@ To restore the database (for example after a bad migration):
 cd ~/emall.infodot.co.za/emall
 php artisan down                                   # already down after a failed run
 DB=$(grep '^DB_DATABASE=' .env | tail -1 | cut -d= -f2- | tr -d '"')   # the live file
-cp "$DB" "$DB.before-restore-$(date -u +%Y%m%dT%H%M%SZ)"    # keep what is being replaced
+php -r '$c = new PDO("sqlite:".$argv[1]); $c->exec("VACUUM INTO ".$c->quote($argv[2]));' "$DB" ~/dot-emall-kept-before-restore-$(date -u +%Y%m%dT%H%M%SZ).sqlite   # keep what is being replaced (consistent, WAL included)
 php -r '$c = new PDO("sqlite:".$argv[1]); echo $c->query("PRAGMA integrity_check")->fetchColumn(), PHP_EOL;' ~/dot-emall-db-<...>.sqlite   # must print ok
 rm -f "$DB-wal" "$DB-shm"                          # the WAL belongs to the file being replaced
 cp ~/dot-emall-db-<...>.sqlite "$DB" && chmod 600 "$DB"
