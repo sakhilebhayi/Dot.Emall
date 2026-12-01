@@ -150,6 +150,8 @@
 /* Home */
 .disc-hero-basis { font-size: var(--text-sm); color: var(--ink-3); max-width: 22rem; }
 .disc-home { padding-block-end: var(--s-7); }
+/* EA-5: with nothing to list (a shop that is opening) the block holds no section, and its padding would leave a blank band above the footer. */
+.disc-home:not(:has(> *)) { display: none; }
 .disc-ask-band { background: var(--sunken); padding-block: var(--s-6); }
 .disc-ask-band__grid { display: grid; gap: var(--s-4); align-items: start; }
 .disc-ask-band h2 { font-size: var(--text-xl); margin-block-end: var(--s-2); }
