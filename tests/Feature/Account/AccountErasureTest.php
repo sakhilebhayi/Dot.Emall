@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Account;
 
+use App\Actions\Ecosystem\ProvisionUserFromInfoDot;
 use App\Actions\Jetstream\DeleteUser;
 use App\Enums\OrderStatus;
 use App\Enums\RefundStatus;
@@ -21,6 +22,8 @@ use App\Models\Wishlist;
 use App\Services\Account\AccountEraser;
 use App\Services\Ledger\LedgerService;
 use App\Services\Returns\ReturnService;
+use App\Sso\EmallProvisioner;
+use Dot\SsoClient\Support\Resolver;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -256,6 +259,31 @@ class AccountErasureTest extends TestCase
         $this->assertNull($guest->user_id);
         $this->assertSame('guest@example.test', $guest->guest_email);
         $this->assertSame($total, $guest->total);
+    }
+
+    public function test_closing_an_account_unlinks_infodot_so_a_later_sign_in_gets_a_new_account(): void
+    {
+        config(['dotsso.provisioner' => EmallProvisioner::class, 'dotsso.auto_provision' => true, 'ecosystem.infodot.provision' => true]);
+        $buyer = $this->makeBuyer();
+        $buyer->forceFill(['infodot_user_uuid' => 'infodot-sub-erased', 'email' => 'leaver@example.test', 'email_verified_at' => now()])->save();
+
+        DB::table('dotsso_claims')->insert(['claim_id' => 'c1', 'user_key' => (string) $buyer->id, 'email' => 'leaver@example.test', 'sub' => 'infodot-sub-erased', 'code_hash' => str_repeat('a', 64), 'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->closeAccount($buyer);
+
+        $this->assertNull($buyer->fresh()->infodot_user_uuid);
+        $this->assertSame(0, DB::table('dotsso_claims')->where('user_key', (string) $buyer->id)->count());
+
+        // The shared sign-in package: the uuid no longer finds the erased row, so a new account is made.
+        $resolved = Resolver::resolve(['sub' => 'infodot-sub-erased', 'email' => 'leaver@example.test', 'name' => 'Leaver']);
+        $this->assertSame('signed_in', $resolved['type']);
+        $this->assertSame('provisioned', $resolved['how']);
+        $this->assertNotSame($buyer->id, $resolved['user']->id);
+        $this->assertSame(User::FORMER_NAME, $buyer->fresh()->name);
+
+        // The fallback receiver follows the same rule.
+        $again = app(ProvisionUserFromInfoDot::class)(['user' => ['uuid' => 'infodot-sub-erased', 'email' => 'leaver@example.test', 'email_verified' => true, 'name' => 'Leaver']]);
+        $this->assertNotSame($buyer->id, $again->id);
     }
 
     public function test_the_database_itself_refuses_to_delete_a_user_who_owns_a_sale(): void

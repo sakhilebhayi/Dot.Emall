@@ -172,6 +172,11 @@ class AccountEraser
             // A message they sent a seller keeps its text; the name and e-mail beside it go.
             DB::table('order_messages')->where('sender_id', $locked->id)->update(['sender_name' => User::FORMER_NAME, 'sender_email' => self::placeholderEmail($locked)]);
 
+            // A pending InfoDot claim for this row would link the identity back: it goes with the account.
+            if (Schema::hasTable('dotsso_claims')) {
+                DB::table('dotsso_claims')->where('user_key', (string) $locked->getKey())->delete();
+            }
+
             if (Schema::hasTable('sessions')) {
                 DB::table('sessions')->where('user_id', $locked->id)->delete();
             }
@@ -189,6 +194,8 @@ class AccountEraser
                 'current_team_id' => null,
                 'is_platform_operator' => false,
                 'infodot_signed_in_at' => null,
+                // Unlink the ecosystem identity: a later InfoDot sign-in must make a NEW account, never reopen this row.
+                'infodot_user_uuid' => null,
             ])->save();
         });
 
