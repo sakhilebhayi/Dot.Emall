@@ -87,6 +87,12 @@ return [
         'trust_min_sample' => 5,
     ],
 
+    // EA-1 F-04: listings are moderated, so a change to an approved listing's name, description, category or photos sends
+    // it back to review. Price and stock edits never do. Set false only if listing moderation is switched off.
+    'listings' => [
+        'rereview_material_edits' => filter_var(env('EMALL_LISTING_REREVIEW_ON_EDIT', true), FILTER_VALIDATE_BOOL),
+    ],
+
     // Optional outbound events to Dot.Notify. Inert unless both are set.
     'notify' => [
         'url' => env('NOTIFY_INGEST_URL'),

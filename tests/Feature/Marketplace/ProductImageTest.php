@@ -360,6 +360,8 @@ class ProductImageTest extends TestCase
         $seller = $this->makeSeller();
         $product = $this->makeListing($seller, ['name' => 'Photographed Pewter Candlestick']);
         $this->upload($seller, $product, [UploadedFile::fake()->image('a.jpg', 400, 400), UploadedFile::fake()->image('b.jpg', 400, 400)]);
+        $this->assertSame('pending_approval', $product->fresh()->status, 'new photos send an approved listing back to review (EA-1 F-04)');
+        $product->refresh()->update(['status' => 'approved']); // the operator approves it again
         [$cover, $second] = $product->images()->get()->all();
 
         $browse = $this->get(route('products.index'))->assertOk();
