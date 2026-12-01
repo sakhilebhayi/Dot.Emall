@@ -219,6 +219,21 @@ class EmallDemoSeedTest extends TestCase
         $this->assertSame([false, false], json_decode($process->getOutput(), true));
     }
 
+    public function test_the_dev_routes_also_need_their_own_switch_outside_production(): void
+    {
+        $code = 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo json_encode([Illuminate\Support\Facades\Route::has("dev.login"), Illuminate\Support\Facades\Route::has("dev.logout"), Illuminate\Support\Facades\Route::has("dev.kit")]);';
+
+        foreach (['local', 'testing'] as $env) {
+            $off = new Process([PHP_BINARY, '-r', $code], dirname(__DIR__, 3), ['APP_ENV' => $env, 'EMALL_DEV_ROUTES' => 'false']);
+            $off->mustRun();
+            $this->assertSame([false, false, false], json_decode($off->getOutput(), true), "{$env} without EMALL_DEV_ROUTES");
+        }
+
+        $on = new Process([PHP_BINARY, '-r', $code], dirname(__DIR__, 3), ['APP_ENV' => 'production', 'EMALL_DEV_ROUTES' => 'true']);
+        $on->mustRun();
+        $this->assertSame([false, false, false], json_decode($on->getOutput(), true), 'the switch never opens them in production');
+    }
+
     /**
      * @return array<string, int>
      */

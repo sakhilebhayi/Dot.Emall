@@ -524,7 +524,8 @@ Route::middleware([
 // --- dev ---
 // Local-only sign-in for design and audit sessions (docs/R43_DEMO.md). Registered only in the
 // 'local' and 'testing' environments, so it does not exist in production: the route is absent, not guarded.
-if (app()->environment('local', 'testing')) {
+// EA-1 S-02: and only when EMALL_DEV_ROUTES=true as well (config app.dev_routes, default false), a second switch.
+if (app()->environment('local', 'testing') && config('app.dev_routes')) {
     Route::get('/dev/login/{user}', function (Request $request, string $user) {
         $account = User::query()
             ->when(ctype_digit($user), fn ($q) => $q->where('id', (int) $user), fn ($q) => $q->where('email', $user))
