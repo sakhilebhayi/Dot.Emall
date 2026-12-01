@@ -30,8 +30,14 @@
     @endif
 
     @if ($errors->any())
-        <x-ds.alert tone="crit" title="Please check these before going on" class="co-gap" id="form-errors">
-            <ul class="co-list">@foreach (array_unique($errors->all()) as $message)<li>{{ $message }}</li>@endforeach</ul>
+        {{-- EA-5 keyboard walk: the summary takes focus when the page comes back (checkout.js), so a screen reader reads it at once, and each line jumps to its field. --}}
+        @php($fieldId = fn (string $key) => match (true) { $key === 'email' => 'co-email', $key === 'phone' => 'co-phone', str_starts_with($key, 'address.') => 'addr-'.substr($key, 8), default => null })
+        <x-ds.alert tone="crit" title="Please check these before going on" class="co-gap" id="form-errors" tabindex="-1" data-focus-on-load>
+            <ul class="co-list">
+                @foreach (collect($errors->messages())->map(fn ($m, $k) => ['key' => $k, 'message' => $m[0]])->unique('message') as $row)
+                    <li>@if ($fieldId($row['key']))<a href="#{{ $fieldId($row['key']) }}">{{ $row['message'] }}</a>@else{{ $row['message'] }}@endif</li>
+                @endforeach
+            </ul>
         </x-ds.alert>
     @endif
 

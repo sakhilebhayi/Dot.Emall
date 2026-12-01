@@ -10,6 +10,7 @@ use App\Services\Discovery\Homepage;
 use App\Services\Discovery\HomeSection;
 use App\Services\Discovery\RecommendedItem;
 use App\Support\Actor;
+use App\Support\Catalogue;
 use App\Support\ShopperRegion;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -51,6 +52,7 @@ class HomeController extends Controller
             'feature' => $this->feature($sections),
             'storeModels' => $storeModels,
             'signedIn' => $request->user() !== null,
+            'open' => Catalogue::isOpen(),
         ]);
     }
 

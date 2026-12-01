@@ -150,6 +150,8 @@
 /* Home */
 .disc-hero-basis { font-size: var(--text-sm); color: var(--ink-3); max-width: 22rem; }
 .disc-home { padding-block-end: var(--s-7); }
+/* EA-5: with nothing to list (a shop that is opening) the block holds no section, and its padding would leave a blank band above the footer. */
+.disc-home:not(:has(> *)) { display: none; }
 .disc-ask-band { background: var(--sunken); padding-block: var(--s-6); }
 .disc-ask-band__grid { display: grid; gap: var(--s-4); align-items: start; }
 .disc-ask-band h2 { font-size: var(--text-xl); margin-block-end: var(--s-2); }
@@ -209,7 +211,8 @@
 .disc-assist__form { display: grid; gap: var(--s-3); }
 .disc-assist__row { display: grid; gap: var(--s-3); justify-items: start; }
 .disc-assist__answer { display: grid; gap: var(--s-4); scroll-margin-top: 10rem; }
-.disc-assist__answer:focus { outline: none; }
+/* A-03 (EA-5): the answer is focused by script when it arrives (tabindex -1) so a screen reader reads it; a keyboard user now sees where focus went. A mouse user still gets no ring (base.css :focus:not(:focus-visible)). */
+.disc-assist__answer:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--s-2); border-radius: var(--r-control); }
 .disc-msg { display: grid; gap: var(--s-3); padding-block: var(--s-4); border-top: 1px solid var(--line); }
 .disc-msg__who { font-weight: 700; font-size: var(--text-sm); color: var(--ink-2); }
 .disc-msg--you p:last-child { font-size: var(--text-md); }

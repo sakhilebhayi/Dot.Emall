@@ -63,3 +63,14 @@
     .home-side { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
     .home-side__head { position: sticky; inset-block-start: calc(var(--header-h) + var(--s-6)); align-self: start; }
 }
+
+/* EA-5 (U-01): the opening state. Same hero grid, same sunken band as the ask row; the band holds two ruled columns, one per kind of visitor, each ending in one link. */
+.home-opening h1 { max-width: 14ch; }
+.home-opening .ds-hero__note a { color: var(--ink); font-weight: 650; text-underline-offset: 0.2em; }
+.home-next { padding-block: var(--s-5) var(--s-6); }
+.home-next__cols { display: grid; gap: var(--s-5) var(--s-7); }
+.home-next__col { display: grid; gap: var(--s-2); align-content: start; justify-items: start; padding-block-start: var(--s-4); border-top: 2px solid var(--ink); }
+.home-next__col h2 { font-size: var(--text-lg); }
+.home-next__col p { color: var(--ink-2); max-width: var(--measure); margin: 0; }
+.home-next__col a { color: var(--brand); font-weight: 650; text-underline-offset: 0.2em; }
+@media (min-width: 48rem) { .home-next__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

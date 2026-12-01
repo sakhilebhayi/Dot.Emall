@@ -1,4 +1,8 @@
 {{-- The honest empty page: what was searched, what dropping a filter would give, real popular searches and categories, the assistant, and the person's own recent views. Variables: $zero, $result, $search, $links, $q. --}}
+{{-- EA-5 (U-01): when nothing at all is listed, the assistant and the category chips would only lead back here, so the page says Emall is opening instead. --}}
+@if (! \App\Support\Catalogue::isOpen())
+    <x-disc-opening title="Nothing is for sale yet" icon="search" />
+@else
 <section class="disc-zero" aria-labelledby="zero-h">
     <h2 id="zero-h">Nothing matches that</h2>
     @if ($q !== '' && $search->filters() === [])
@@ -50,3 +54,4 @@
         <x-disc-rail :set="$zero['viewed']" level="3" />
     @endif
 </section>
+@endif

@@ -48,5 +48,17 @@ window.addEventListener('pageshow', (e) => {
     document.querySelectorAll('form[data-checkout-form]').forEach((f) => { delete f.dataset.paying; f.querySelectorAll('[data-pay]').forEach((b) => { b.disabled = false; b.removeAttribute('aria-busy'); }); });
 });
 
+/* Checkout errors (EA-5): the server sends the form back with a summary; focus it so it is read out and the next Tab starts at its first link. */
+const summary = document.querySelector('[data-focus-on-load]');
+if (summary) summary.focus({ preventScroll: false });
+/* A summary line moves focus into its field, not just the scroll position, so typing can start at once. */
+document.addEventListener('click', (e) => {
+    const link = e.target.closest && e.target.closest('[data-focus-on-load] a[href^="#"]');
+    const field = link && document.getElementById(link.getAttribute('href').slice(1));
+    if (!field) return;
+    e.preventDefault();
+    field.focus();
+});
+
 /* Receipt: print from the page (data-print). */
 document.addEventListener('click', (e) => { if (e.target.closest('[data-print]')) window.print(); });

@@ -138,3 +138,57 @@ jobs:
 
       - name: Signed-in smoke check with the production caches on
         run: sh tests/Support/signed-in-smoke.sh
+
+  # EA-5 (A-01): a rendered accessibility gate. Builds the assets, serves a stocked demo shop and an empty one from
+  # throwaway SQLite databases and runs axe-core (WCAG 2.2 A/AA) over the guest, buyer, seller and operator pages at
+  # 1440/768/390 px in light and dark. Fails on any serious or critical violation (tests/a11y, docs/programme/EA_A11Y.md).
+  a11y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: composer:v2
+          coverage: none
+          extensions: sqlite3, pdo_sqlite, mbstring, intl, bcmath, curl, gd
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Install dependencies
+        run: |
+          composer install --no-interaction --prefer-dist
+          npm ci
+
+      - name: Generate application key
+        run: php artisan key:generate
+
+      - name: Build assets
+        run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Accessibility sweep
+        env:
+          A11Y_REPORT: a11y-report.json
+        run: sh tests/a11y/run.sh
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-report
+          path: a11y-report.json
+          if-no-files-found: ignore
