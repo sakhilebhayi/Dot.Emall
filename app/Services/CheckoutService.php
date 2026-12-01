@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Addresses\AddressBook;
 use App\Services\Catalogue\Inventory;
 use App\Services\Catalogue\OutOfStock;
+use App\Services\Community\StoreMembers;
 use App\Services\Guests\GuestOrderAccess;
 use App\Services\Notifications\OrderNotifier;
 use App\Services\Paystack\PaystackConfig;
@@ -283,6 +284,10 @@ class CheckoutService
                 $lines->push(['variant' => $variant, 'product' => $product, 'quantity' => $row['quantity']]);
             }
 
+            if ($buyer !== null) {
+                $this->guardSelfDealing($buyer, $lines);
+            }
+
             $this->guardUnpaidCap($buyer, $guestEmail);
 
             if ($buyer === null) {
@@ -496,6 +501,23 @@ class CheckoutService
                 throw new CheckoutException($already > 0
                     ? "Orders waiting for payment can hold at most {$maxHeld} of \"{$name}\", and {$already} are already held for you. Pay for those first, or lower the quantity."
                     : "An order waiting for payment can hold at most {$maxHeld} of \"{$name}\". Lower the quantity, or sign in to buy more.");
+            }
+        }
+    }
+
+    /**
+     * EA-1 F-02: the people who speak for a store (its owner and team) do not buy from it: such a sale would be a way to
+     * mint "verified purchase" reviews and lift the listing by units sold.
+     *
+     * @param  Collection<int, array{variant: ProductVariant, product: Product, quantity: int}>  $lines
+     */
+    private function guardSelfDealing(User $buyer, Collection $lines): void
+    {
+        $members = app(StoreMembers::class);
+
+        foreach ($lines->map(fn (array $l) => $l['product']->store)->unique('id') as $store) {
+            if ($members->canSpeakFor($buyer, $store)) {
+                throw new CheckoutException("\"{$store->name}\" is your own store, or you are part of the team that runs it, so you cannot buy from it. Remove its items from your cart to continue.");
             }
         }
     }

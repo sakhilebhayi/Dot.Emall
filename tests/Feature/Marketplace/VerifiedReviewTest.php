@@ -125,7 +125,8 @@ class VerifiedReviewTest extends TestCase
     {
         $seller = $this->makeSeller();
         $product = $this->makeListing($seller);
-        $this->purchase($seller, $product, OrderStatus::Delivered);
+        // Checkout refuses a store's own people (EA-1 F-02), so this is an older row: a delivered line now on the seller.
+        $this->purchase($this->makeBuyer(), $product, OrderStatus::Delivered)->forceFill(['user_id' => $seller->id])->save();
 
         $this->review($seller, $product)->assertForbidden();
     }

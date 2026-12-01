@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Review;
@@ -11,6 +12,7 @@ use App\Services\Community\ReviewIntegrity;
 use App\Services\Community\ReviewPhotos;
 use App\Services\Community\StoreMembers;
 use App\Services\Community\StoreRatings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Reviews are verified-purchase only: a user may review a product once they
- * have a DELIVERED, non-cancelled order line for it, and only once. Writing
+ * have a DELIVERED, non-cancelled, PAID order line for it (not one settled at
+ * R0), and only once; nobody who speaks for the store reviews its products. Writing
  * or removing a review recomputes the product's stored average rating and
  * review count inside the same transaction, holding a lock on the product
  * row, so two simultaneous reviews cannot leave the aggregate stale.
@@ -41,11 +44,24 @@ class ReviewService
 
     public function hasPurchased(User $user, Product $product): bool
     {
+        return $this->purchasedLines($user, $product)->exists();
+    }
+
+    /**
+     * EA-1 F-02: the user's completed lines for this product that were really paid for: the order's money is confirmed
+     * (or, for an order placed before payments were switched on, it never required any), the order cost more than
+     * nothing, and the line itself was not discounted to zero. An order a 100% promo settled at R0 verifies nothing.
+     */
+    private function purchasedLines(User $user, Product $product): Builder
+    {
         return OrderItem::query()
             ->where('product_id', $product->id)
             ->whereIn('status', OrderStatus::completedValues())
-            ->whereHas('order', fn ($q) => $q->where('user_id', $user->id))
-            ->exists();
+            ->whereColumn('total', '>', 'discount_amount')
+            ->whereHas('order', fn ($q) => $q->where('user_id', $user->id)
+                ->where('total', '>', 0)
+                ->where(fn ($q) => $q->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value])
+                    ->orWhere(fn ($q) => $q->where('requires_payment', false)->where('payment_status', '!=', PaymentStatus::Refunded->value))));
     }
 
     /**
@@ -55,10 +71,7 @@ class ReviewService
      */
     public function deliveredItemFor(User $user, Product $product): ?OrderItem
     {
-        return OrderItem::query()
-            ->where('product_id', $product->id)
-            ->whereIn('status', OrderStatus::completedValues())
-            ->whereHas('order', fn ($q) => $q->where('user_id', $user->id))
+        return $this->purchasedLines($user, $product)
             ->whereNotIn('id', Review::query()->whereNotNull('order_item_id')->select('order_item_id'))
             ->orderBy('id')
             ->first();

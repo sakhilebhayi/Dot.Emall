@@ -24,13 +24,14 @@ class ReviewPolicy
     }
 
     /**
-     * Verified purchase only: the user has a delivered order line for this
-     * product, and is not the seller of it. (The one-review-per-product rule
-     * is a validation error, not a permission: see ReviewService::submit().)
+     * Verified purchase only: the user has a delivered, paid order line for
+     * this product, and does not speak for its store (owner or team, EA-1
+     * F-02). (The one-review-per-product rule is a validation error, not a
+     * permission: see ReviewService::submit().)
      */
     public function create(User $user, Product $product): bool
     {
-        if ($product->store->owner_id === $user->id) {
+        if (app(StoreMembers::class)->canSpeakFor($user, $product->store)) {
             return false;
         }
 

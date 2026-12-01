@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  *   (paid or partially refunded) or the order never required payment (placed before the gateway was configured) and
  *   the line is COMPLETED (delivered, or collected: the state machine's own OrderStatus::completedValues, D-51).
  *   Pending, unpaid, failed, cancelled and fully refunded orders never count, and a line whose return was refunded
- *   is not a sale to rank or recommend by.
+ *   is not a sale to rank or recommend by. EA-1 F-02: nor is a line nobody paid for (an order settled at R0, or a line
+ *   a promo discounted to nothing), so a free order cannot lift a listing by units sold.
  */
 class CountedOrders
 {
@@ -26,6 +27,8 @@ class CountedOrders
         $query = DB::table('order_items as oi')
             ->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->whereNotIn('oi.status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
+            ->where('o.total', '>', 0)
+            ->whereColumn('oi.total', '>', 'oi.discount_amount')
             ->where(function ($q) {
                 $q->whereIn('o.payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value])
                     ->orWhere(function ($q) {
