@@ -17,7 +17,7 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'pgsql'),
+    'default' => env('DB_CONNECTION', 'sqlite'),
 
     /*
     |--------------------------------------------------------------------------
@@ -38,10 +38,23 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
-            'busy_timeout' => null,
-            'journal_mode' => null,
-            'synchronous' => null,
-            'transaction_mode' => 'DEFERRED',
+            // Production runs on this SQLite file (EA-3 P-01). Web requests, the cron-driven queue worker and the
+            // scheduler write to it at the same time, and sessions, cache and the queue live in it too, so:
+            //  - busy_timeout: a writer waits up to 5 s for the lock instead of failing (PDO's own default is 60 s,
+            //    which would hold a web worker for a minute before "database is locked");
+            //  - WAL: readers never block the writer and the writer never blocks readers (needs a local disk, which
+            //    the cPanel home directory is). An in-memory database (the test suite) ignores it and stays "memory";
+            //  - synchronous NORMAL: the safe pairing with WAL (a power cut can lose the last commit, never corrupt);
+            //  - IMMEDIATE transactions: a transaction takes the write lock when it starts. lockForUpdate() is a
+            //    no-op on SQLite, so checkout's read-stock-then-write, the payment webhook's read-then-apply and the
+            //    seller's stock edit would otherwise fail at once with "database is locked" when another writer
+            //    committed between their read and their write (busy_timeout cannot help with that case). Keep the
+            //    work inside DB::transaction() short and free of HTTP calls: the lock is held from the first line.
+            // Each is overridable in .env; the literal value "null" restores SQLite's own default for that setting.
+            'busy_timeout' => env('DB_BUSY_TIMEOUT', 5000),
+            'journal_mode' => env('DB_JOURNAL_MODE', 'wal'),
+            'synchronous' => env('DB_SYNCHRONOUS', 'normal'),
+            'transaction_mode' => env('DB_TRANSACTION_MODE', 'IMMEDIATE'),
         ],
 
         'mysql' => [
