@@ -70,7 +70,12 @@
                         <span class="op-muted"><x-op.age :at="$payment->updated_at" /> ago</span>
                     </div>
                     <p class="op-code">{{ $payment->reference }}</p>
-                    <p>{{ $reasons[$reason] ?? 'Something about this payment did not add up. Check it in the Paystack dashboard.' }}</p>
+                    @php $lateRefund = $reason === 'order_cancelled' ? $payment->refunds()->where('kind', 'late_charge')->first() : null; @endphp
+                    @if ($lateRefund)
+                        <p>Payment received for a cancelled order. The order was not re-opened and its stock was not taken again. A full refund was started automatically (refund #{{ $lateRefund->id }}, {{ $money($lateRefund->amount_cents, $lateRefund->currency) }}): <strong>{{ match ($lateRefund->status) { RefundStatus::Refunded => 'refunded', RefundStatus::Submitted => 'with Paystack', RefundStatus::Failed => 'failed at Paystack, refund it by hand', default => 'not yet accepted by Paystack, see Refund required' } }}</strong>. Close this review once it is refunded.</p>
+                    @else
+                        <p>{{ $reasons[$reason] ?? 'Something about this payment did not add up. Check it in the Paystack dashboard.' }}</p>
+                    @endif
                     <x-op.decide :bag="'payment-'.$payment->id" :action="route('operator.payments.review', $payment)" summary="Close the review" tone="quiet" field="note" label="What you did about this payment" hint="Refunded in the dashboard, buyer contacted, and so on. Kept in the audit trail." />
                 </article>
             @empty

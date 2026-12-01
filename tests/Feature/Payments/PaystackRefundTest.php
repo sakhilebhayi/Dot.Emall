@@ -48,9 +48,13 @@ class PaystackRefundTest extends TestCase
         // each refund Paystack creates has its own id
         $next = 3018284;
 
-        return $this->fakeHttp(['api.paystack.co/refund' => function () use (&$next, $status) {
-            return Http::response(['status' => true, 'message' => 'Refund has been queued for processing', 'data' => ['id' => $next++, 'status' => $status]], 200);
-        }]);
+        return $this->fakeHttp([
+            // EA-2 / F-06: a retry first asks Paystack for the transaction's refunds; none here, so it is sent.
+            'api.paystack.co/refund?*' => Http::response(['status' => true, 'message' => 'Refunds retrieved', 'data' => []], 200),
+            'api.paystack.co/refund' => function () use (&$next, $status) {
+                return Http::response(['status' => true, 'message' => 'Refund has been queued for processing', 'data' => ['id' => $next++, 'status' => $status]], 200);
+            },
+        ]);
     }
 
     public function test_a_buyer_cancelling_a_line_of_a_paid_order_requests_a_partial_refund(): void

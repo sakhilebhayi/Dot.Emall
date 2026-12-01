@@ -3,11 +3,85 @@
 namespace Tests\Feature;
 
 use App\Support\EssentialCron;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Tests\TestCase;
 
 class EssentialCronTest extends TestCase
 {
+    /**
+     * EA-2 / E-01: every scheduled artisan command, classified. Owner rule 2026-11-27: while the ecosystem is built only work
+     * that sends email or notifications runs. A command that notifies (itself or through what it calls) must be in NOTIFIES and
+     * must stay essential; one that sends nothing goes in SILENT and stays paused. A new scheduled command that is in neither
+     * list fails test_every_scheduled_command_is_classified, so nobody can add a job without deciding which side it is on.
+     */
+    private const NOTIFIES = [
+        'orders:expire-unpaid' => 'UnpaidOrderCancelledNotification to the buyer',
+        'emall:release-ledger' => 'LedgerService::releaseDue -> OrderNotifier::ledgerReleased to the seller',
+        'emall:escalate-returns' => 'ReturnService::escalateOverdue -> OrderNotifier::returnEscalated (operator queue, buyer, seller)',
+        'emall:alerts-evaluate' => 'AlertEvaluator: back-in-stock, price-drop and saved-search digest notifications',
+        'emall:refunds-recheck' => 'RefundService::recheckPending -> OrderNotifier::refundRecorded to the buyer when Paystack has processed it',
+    ];
+
+    private const SILENT = [
+        'emall:reconcile' => 'Reconciler is read-only; it stores a ReconcileRun row and notifies nobody',
+        'emall:search-reindex' => 'search index only',
+        'emall:recommendations-rebuild' => 'product_relations only',
+        'emall:discovery-prune' => 'retention deletes only',
+        'emall:publish-metrics' => 'a signed HTTP snapshot to Dot.Analytics, no email or notification',
+    ];
+
+    /** @return array<int, array{0: string, 1: Event}> */
+    private function scheduledCommands(): array
+    {
+        $out = [];
+
+        foreach (app(Schedule::class)->events() as $event) {
+            $command = (string) ($event->command ?? '');
+            $this->assertMatchesRegularExpression("/'?artisan'?\\s+([a-z0-9:-]+)/", $command, 'Every scheduled job is an artisan command: '.$command);
+            preg_match("/'?artisan'?\\s+([a-z0-9:-]+)/", $command, $m);
+            $out[] = [$m[1], $event];
+        }
+
+        $this->assertNotEmpty($out);
+
+        return $out;
+    }
+
+    public function test_every_scheduled_command_is_classified(): void
+    {
+        foreach ($this->scheduledCommands() as [$name]) {
+            $this->assertTrue(
+                array_key_exists($name, self::NOTIFIES) || array_key_exists($name, self::SILENT),
+                "Scheduled command '{$name}' is not classified. Add it to NOTIFIES (and config/dot_cron.php essential) if it sends email or notifications, otherwise to SILENT."
+            );
+        }
+
+        $this->assertSame([], array_values(array_intersect(array_keys(self::NOTIFIES), array_keys(self::SILENT))));
+    }
+
+    public function test_every_notifying_command_runs_and_every_silent_one_is_paused_under_the_owner_rule(): void
+    {
+        config(['dot_cron.essential_only' => true]);
+        $seen = [];
+
+        foreach ($this->scheduledCommands() as [$name, $event]) {
+            $seen[] = $name;
+
+            if (array_key_exists($name, self::NOTIFIES)) {
+                $this->assertTrue(EssentialCron::isEssential($event), "'{$name}' sends notifications (".self::NOTIFIES[$name].') so it must be in dot_cron.essential.');
+            } else {
+                $this->assertFalse(EssentialCron::isEssential($event), "'{$name}' sends nothing, so it stays paused under the owner rule.");
+            }
+        }
+
+        foreach (array_keys(self::NOTIFIES) as $name) {
+            $this->assertContains($name, $seen, "'{$name}' notifies and is classified, but is not scheduled.");
+        }
+
+        $this->assertNotEmpty(config('dot_cron.essential'));
+    }
+
     public function test_every_named_email_job_is_still_scheduled(): void
     {
         $labels = collect(app(Schedule::class)->events())

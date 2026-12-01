@@ -16,6 +16,7 @@ use App\Services\Paystack\PaymentGatewayException;
 use App\Services\Paystack\PaystackClient;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Money owed back to a buyer when a PAID order shrinks (a line is cancelled
@@ -157,19 +158,46 @@ class RefundService
             $order = $refund->order_id !== null ? Order::query()->find($refund->order_id) : null;
             $ref = $order?->reference() ?? 'an order';
 
+            // EA-2 / F-06: Paystack's POST /refund takes no idempotency key. A refund that was sent before (its answer may
+            // have been lost to a timeout) is only sent again once Paystack's own list shows no live refund carrying this
+            // refund's marker. If Paystack cannot be asked, or shows a refund it cannot be told apart from, nothing is sent.
+            if ($refund->attempts > 0) {
+                try {
+                    $found = $this->findAtGateway($refund, $payment);
+                } catch (PaymentGatewayException) {
+                    $refund->forceFill(['last_error' => 'Could not check with Paystack whether the earlier request went through, so it was not sent again. Try again later.'])->save();
+
+                    return $refund;
+                }
+
+                if ($found === self::IN_DOUBT) {
+                    $refund->forceFill(['last_error' => 'Paystack shows a refund of this amount on the payment that Emall cannot match to this one, so it was not sent again. Check the Paystack dashboard, then mark it done by hand if it is the same refund.'])->save();
+
+                    return $refund;
+                }
+
+                if (is_array($found)) {
+                    return $this->adopt($refund, $found);
+                }
+            }
+
+            // Counted before the call: if the answer is lost (timeout, crash) the next attempt looks before it sends.
+            $refund->forceFill(['attempts' => $refund->attempts + 1])->save();
+
             try {
                 $created = $this->client->createRefund(
                     $payment->reference,
                     $refund->amount_cents,
                     $refund->currency,
-                    $refund->kind === 'return' ? "Refund for {$ref}: returned item" : "Refund for {$ref}: items cancelled before shipping",
-                    "Dot.Emall refund #{$refund->id} for {$ref}",
+                    match ($refund->kind) {
+                        'return' => "Refund for {$ref}: returned item",
+                        'late_charge' => "Refund for {$ref}: your payment arrived after the order was cancelled",
+                        default => "Refund for {$ref}: items cancelled before shipping",
+                    },
+                    self::marker($refund)."for {$ref}",
                 );
             } catch (PaymentGatewayException $e) {
-                $refund->forceFill([
-                    'attempts' => $refund->attempts + 1,
-                    'last_error' => mb_substr($e->getMessage(), 0, 250),
-                ])->save();
+                $refund->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 250)])->save();
 
                 return $refund;
             }
@@ -177,7 +205,6 @@ class RefundService
             $refund->forceFill([
                 'status' => RefundStatus::Submitted,
                 'provider_refund_id' => $created->refundId,
-                'attempts' => $refund->attempts + 1,
                 'last_error' => null,
                 'submitted_at' => now(),
             ])->save();
@@ -190,6 +217,147 @@ class RefundService
             return $refund->refresh();
         } finally {
             $lock->release();
+        }
+    }
+
+    /** How many times emall:refunds-recheck sends a refund on its own before leaving it to an operator. */
+    public const MAX_AUTOMATIC_ATTEMPTS = 5;
+
+    private const IN_DOUBT = 'in_doubt';
+
+    /** Paystack's refund states that mean the money is not (and will not be) going back. */
+    private const DEAD_AT_GATEWAY = ['failed', 'reversed'];
+
+    /** The deterministic start of every refund's merchant_note: how a request is recognised at Paystack later. */
+    public static function marker(Refund $refund): string
+    {
+        return "Dot.Emall refund #{$refund->id} ";
+    }
+
+    /**
+     * The live Paystack refund that is this one, IN_DOUBT when Paystack holds an unmarked refund of the same amount that
+     * Emall has no record of, or null when there is none.
+     *
+     * @return array{id: string, status: string, amount: int, merchant_note: ?string}|string|null
+     *
+     * @throws PaymentGatewayException
+     */
+    private function findAtGateway(Refund $refund, Payment $payment): array|string|null
+    {
+        $rows = $this->client->listRefunds((string) ($payment->provider_transaction_id ?: $payment->reference));
+        $live = array_values(array_filter($rows, fn (array $r) => ! in_array($r['status'], self::DEAD_AT_GATEWAY, true)));
+
+        foreach ($live as $row) {
+            if ($row['merchant_note'] !== null && str_starts_with($row['merchant_note'], self::marker($refund))) {
+                return $row;
+            }
+        }
+
+        $known = Refund::query()->where('payment_id', $payment->id)->whereNotNull('provider_refund_id')->pluck('provider_refund_id')->all();
+
+        foreach ($live as $row) {
+            if ($row['merchant_note'] === null && $row['amount'] === $refund->amount_cents && ! in_array($row['id'], $known, true)) {
+                return self::IN_DOUBT;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param  array{id: string, status: string, amount: int, merchant_note: ?string}  $row */
+    private function adopt(Refund $refund, array $row): Refund
+    {
+        $refund->forceFill([
+            'status' => RefundStatus::Submitted,
+            'provider_refund_id' => $row['id'],
+            'last_error' => null,
+            'submitted_at' => $refund->submitted_at ?? now(),
+        ])->save();
+
+        if ($row['status'] === 'processed') {
+            $this->markProcessed($refund);
+        }
+
+        return $refund->refresh();
+    }
+
+    /**
+     * EA-2 / F-06, run by emall:refunds-recheck: a refund still owed is sent (or found at Paystack, see submit()) while it is
+     * under the automatic cap; a submitted one is settled from Paystack's list when Paystack has processed or failed it, which
+     * tells the buyer exactly as the refund.processed webhook would. Never throws for a gateway problem.
+     */
+    public function recheck(Refund $refund): Refund
+    {
+        $refund->refresh();
+
+        if ($refund->status === RefundStatus::Pending) {
+            return $refund->attempts < self::MAX_AUTOMATIC_ATTEMPTS ? $this->submit($refund) : $refund;
+        }
+
+        if ($refund->status !== RefundStatus::Submitted || $refund->provider_refund_id === null) {
+            return $refund;
+        }
+
+        $payment = Payment::query()->find($refund->payment_id);
+
+        if ($payment === null) {
+            return $refund;
+        }
+
+        try {
+            $rows = $this->client->listRefunds((string) ($payment->provider_transaction_id ?: $payment->reference));
+        } catch (PaymentGatewayException) {
+            return $refund;
+        }
+
+        foreach ($rows as $row) {
+            if ($row['id'] === (string) $refund->provider_refund_id) {
+                match ($row['status']) {
+                    'processed' => $this->markProcessed($refund),
+                    'failed' => $this->markFailed($refund),
+                    default => null,
+                };
+            }
+        }
+
+        return $refund->refresh();
+    }
+
+    /**
+     * EA-2 / F-05: a charge that arrived after its order was cancelled is owed back in full. Called inside the transaction
+     * that locked the payment and the order and flagged the payment for review; once per payment, however often the charge
+     * is replayed. The Paystack call happens after commit (submitLateCharges()).
+     */
+    public function owedForLateCharge(Payment $payment, Order $order): ?Refund
+    {
+        if ($payment->provider !== 'paystack' || $payment->amount_cents <= 0 || $payment->refunds()->exists()) {
+            return null;
+        }
+
+        return Refund::create([
+            'payment_id' => $payment->id,
+            'order_id' => $order->id,
+            'amount_cents' => $payment->amount_cents,
+            'currency' => $payment->currency,
+            'status' => RefundStatus::Pending,
+            'kind' => 'late_charge',
+            'reason' => "Order {$order->reference()}: payment arrived after the order was cancelled",
+        ]);
+    }
+
+    /** Sends the late-charge refunds of this payment. Never throws: a refund that cannot be sent stays owed and visible. */
+    public function submitLateCharges(string $reference): void
+    {
+        try {
+            Refund::query()
+                ->where('kind', 'late_charge')
+                ->where('status', RefundStatus::Pending->value)
+                ->whereIn('payment_id', Payment::query()->where('reference', $reference)->select('id'))
+                ->orderBy('id')
+                ->get()
+                ->each(fn (Refund $refund) => $this->submit($refund));
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 

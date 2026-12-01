@@ -39,7 +39,11 @@
                 <p class="sd-muted">Each sale is written to this ledger when the buyer pays. It is released {{ $releaseDays }} days after the whole parcel is delivered or collected, unless a return on it is still open.</p>
                 <p class="sd-muted"><strong>Emall does not pay out automatically yet.</strong> Released earnings are paid to you by arrangement with the Emall team. Nothing on this page means money has reached your bank account.</p>
                 <p class="sd-muted">A cancelled or refunded item adds a reversal that reduces what you earned. Rows are never edited: a correction is a new row.</p>
-                <p class="sd-quiet">Emall checks orders, payments, refunds and this ledger against each other. If an entry does not add up, the Emall team follows it up with you. This page does not show a per-entry check result.</p>
+                @if ($lastCheck)
+                    <p class="sd-quiet">Emall checks orders, payments, refunds and this ledger against each other (last check {{ \Illuminate\Support\Carbon::parse($lastCheck)->format('j M Y, H:i') }}). If an entry does not add up, the Emall team follows it up with you. This page does not show a per-entry check result.</p>
+                @else
+                    <p class="sd-quiet">The automatic check of orders, payments, refunds and this ledger against each other is not running at the moment. If an entry looks wrong to you, tell the Emall team. This page does not show a per-entry check result.</p>
+                @endif
             </aside>
         </section>
 

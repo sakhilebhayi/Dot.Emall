@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Services\Operator\OperatorAudit;
+use App\Services\Operator\SupportLookup;
 use App\Services\OrderAccess;
 use App\Services\Orders\OrderPage;
 use Illuminate\Http\Request;
@@ -53,11 +55,17 @@ class OrderController extends Controller
         return view('orders.index', ['orders' => $orders, 'statuses' => $statuses, 'filters' => self::FILTERS, 'filter' => $filter, 'q' => $q]);
     }
 
-    public function show(Order $order, OrderAccess $access, OrderPage $page): View
+    public function show(Request $request, Order $order, OrderAccess $access, OrderPage $page, OperatorAudit $audit): View
     {
         Gate::authorize('view', $order);
 
-        $view = $access->present($order, auth()->user());
+        $view = $access->present($order, $request->user());
+
+        // EA-2 / D-03: an operator reading someone else's order (and its personal details) is logged exactly as in the
+        // support view (/operator/people/orders/{order}).
+        if ($view['role'] === OrderAccess::OPERATOR) {
+            $audit->recordAccess($request->user(), 'order', $order->id, 'Order '.$order->reference(), SupportLookup::PURPOSES[(string) $request->query('purpose')] ?? null);
+        }
 
         if ($view['role'] === OrderAccess::BUYER) {
             return view('orders.buyer', $page->for($order, $view) + ['mode' => 'account']);

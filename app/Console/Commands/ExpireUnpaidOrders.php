@@ -10,7 +10,9 @@ use App\Services\OrderLifecycle;
 use App\Services\PaymentService;
 use App\Services\Paystack\PaystackConfig;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Gives up orders that asked for payment and never got it, so their stock
@@ -36,6 +38,7 @@ class ExpireUnpaidOrders extends Command
         $cutoff = now()->subMinutes($window);
         $hardCutoff = now()->subMinutes($window * max(1, (int) config('emall.checkout.hold_extension_cap', 2)));
         $cancelled = 0;
+        $failed = 0;
 
         Order::query()
             ->where('requires_payment', true)
@@ -43,29 +46,53 @@ class ExpireUnpaidOrders extends Command
             ->where('status', '!=', OrderStatus::Cancelled->value)
             ->where('created_at', '<=', $cutoff)
             ->orderBy('id')
-            ->chunkById(100, function ($orders) use ($lifecycle, $payments, $cutoff, $hardCutoff, &$cancelled) {
+            ->chunkById(100, function ($orders) use ($lifecycle, $payments, $cutoff, $hardCutoff, &$cancelled, &$failed) {
                 foreach ($orders as $order) {
-                    // D-4: stock is held for the window measured from the order, and while a payment attempt is open from the
-                    // attempt (the buyer is at Paystack right now), but never longer than the cap.
-                    if ($order->created_at->gt($hardCutoff) && $order->payments()->where('status', 'pending')->where('created_at', '>', $cutoff)->exists()) {
-                        continue;
-                    }
-
-                    $payments->verifyOpenAttempts($order);
-
-                    if ($lifecycle->cancelUnpaidOrder($order)) {
-                        $cancelled++;
-                        try {
-                            app(OrderNotifier::class)->buyer($order->refresh())?->notify(new UnpaidOrderCancelledNotification($order));
-                        } catch (\Throwable $e) {
-                            Log::warning('An expiry notice could not be sent.', ['order_id' => $order->id, 'error' => class_basename($e)]);
+                    // EA-2 / F-08: one order that cannot be handled is reported and skipped; the rest of the sweep still runs.
+                    try {
+                        if ($this->expire($order, $lifecycle, $payments, $cutoff, $hardCutoff)) {
+                            $cancelled++;
                         }
+                    } catch (Throwable $e) {
+                        $failed++;
+                        report($e);
+                        Log::error('An unpaid order could not be expired.', ['order_id' => $order->id, 'error' => class_basename($e)]);
                     }
                 }
             });
 
         $this->info("Cancelled {$cancelled} unpaid ".($cancelled === 1 ? 'order' : 'orders').'.');
 
+        if ($failed > 0) {
+            $this->error("{$failed} could not be cancelled; see the error log. They are tried again on the next run.");
+
+            return self::FAILURE;
+        }
+
         return self::SUCCESS;
+    }
+
+    /** @return bool whether the order was cancelled now */
+    private function expire(Order $order, OrderLifecycle $lifecycle, PaymentService $payments, Carbon $cutoff, Carbon $hardCutoff): bool
+    {
+        // D-4: stock is held for the window measured from the order, and while a payment attempt is open from the
+        // attempt (the buyer is at Paystack right now), but never longer than the cap.
+        if ($order->created_at->gt($hardCutoff) && $order->payments()->where('status', 'pending')->where('created_at', '>', $cutoff)->exists()) {
+            return false;
+        }
+
+        $payments->verifyOpenAttempts($order);
+
+        if (! $lifecycle->cancelUnpaidOrder($order)) {
+            return false;
+        }
+
+        try {
+            app(OrderNotifier::class)->buyer($order->refresh())?->notify(new UnpaidOrderCancelledNotification($order));
+        } catch (Throwable $e) {
+            Log::warning('An expiry notice could not be sent.', ['order_id' => $order->id, 'error' => class_basename($e)]);
+        }
+
+        return true;
     }
 }

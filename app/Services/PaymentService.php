@@ -322,6 +322,10 @@ class PaymentService
             return self::NEEDS_REVIEW;
         }
 
+        if ($outcome === self::NEEDS_REVIEW) {
+            $this->refunds->submitLateCharges($reference);
+        }
+
         if ($outcome === self::APPLIED) {
             $orderId = Payment::query()->where('reference', $reference)->value('order_id');
 
@@ -397,6 +401,12 @@ class PaymentService
 
         if ($problem !== null) {
             $this->review($payment, $order, $source, $problem, 'needs_review', $amountCents, $currency, $summary);
+
+            // EA-2 / F-05: the order is cancelled and its stock is back on sale, so the money cannot buy anything. It is owed
+            // back in full; the payment stays in the operator's review queue with the refund beside it.
+            if ($problem === 'order_cancelled') {
+                $this->refunds->owedForLateCharge($payment, $order);
+            }
 
             return self::NEEDS_REVIEW;
         }

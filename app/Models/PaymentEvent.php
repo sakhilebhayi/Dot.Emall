@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 class PaymentEvent extends Model
 {
@@ -16,6 +17,13 @@ class PaymentEvent extends Model
         'amount_cents' => 'integer',
         'summary' => 'array',
     ];
+
+    /** EA-2 / D-04: append-only at the Eloquent level, like the operator audit log. */
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new LogicException('The payment event log is append-only.'));
+        static::deleting(fn () => throw new LogicException('The payment event log is append-only.'));
+    }
 
     public function payment(): BelongsTo
     {

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 /**
  * What a seller group has earned. Amounts never change after the row is written (a refund or cancellation writes a
@@ -25,6 +26,22 @@ class LedgerEntry extends Model
         'release_at' => 'datetime',
         'released_at' => 'datetime',
     ];
+
+    /** What a row says it is worth and whose it is: fixed once written (EA-2 / D-04). Only status and its dates move. */
+    public const IMMUTABLE = [
+        'order_group_id', 'order_id', 'seller_id', 'store_id', 'order_item_id', 'reverses_entry_id', 'kind', 'currency',
+        'gross_cents', 'commission_cents', 'net_cents', 'commission_percent', 'idempotency_key',
+    ];
+
+    protected static function booted(): void
+    {
+        static::updating(function (LedgerEntry $entry): void {
+            if ($entry->isDirty(self::IMMUTABLE)) {
+                throw new LogicException('The ledger is append-only: a correction is a new reversal row, never an edit.');
+            }
+        });
+        static::deleting(fn () => throw new LogicException('The ledger is append-only: entries are never deleted.'));
+    }
 
     public function group(): BelongsTo
     {
