@@ -25,3 +25,6 @@ Schedule::command(PublishMetrics::class)->dailyAt('00:15')->timezone('UTC')->wit
 // queue. Both are idempotent and take a short overlap lock so a killed run cannot block the next for a day.
 Schedule::command('emall:release-ledger')->hourly()->withoutOverlapping(30);
 Schedule::command('emall:escalate-returns')->hourly()->withoutOverlapping(30);
+// EA-2 / F-06: refunds Paystack has not settled (a timed-out request, a webhook that never came) are re-checked and settled;
+// the buyer is told when the money is back, so it is essential under the 2026-11-27 cron rule (config/dot_cron.php).
+Schedule::command('emall:refunds-recheck')->hourly()->withoutOverlapping(30);

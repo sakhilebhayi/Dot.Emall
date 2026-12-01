@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Seller;
 
 use App\Models\LedgerEntry;
+use App\Models\ReconcileRun;
 use App\Services\Ledger\LedgerService;
 use App\Services\Seller\SellerExports;
 use Illuminate\Http\Request;
@@ -33,6 +34,8 @@ class LedgerController extends SellerController
             'next' => $next ? Carbon::parse($next) : null,
             'releaseDays' => (int) config('emall.commission.release_after_days', 7),
             'percent' => $ledger->commissionPercent($store->id),
+            // EA-2 / F-10: the page only says the books are checked when the nightly check really ran in the last two days.
+            'lastCheck' => ReconcileRun::query()->where('ran_at', '>=', now()->subHours(48))->max('ran_at'),
         ]);
     }
 

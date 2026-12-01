@@ -9,12 +9,13 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * The only code that talks to Paystack. Three calls (endpoints and fields
+ * The only code that talks to Paystack. Four calls (endpoints and fields
  * as in Paystack's API reference):
  *
  *   POST /transaction/initialize   -> initializeTransaction()
  *   GET  /transaction/verify/:ref  -> verifyTransaction()
  *   POST /refund                   -> createRefund()
+ *   GET  /refund?transaction=      -> listRefunds()
  *
  * Amounts are integer subunits (cents) in and out. Hard rules: the key comes
  * only from PaystackConfig (which refuses a live key unless allowed), the
@@ -116,6 +117,41 @@ class PaystackClient
         }
 
         return new CreatedRefund((string) $data['id'], $data['status']);
+    }
+
+    /**
+     * The refunds Paystack holds for one transaction (its id, or its reference when the id is unknown), newest first as
+     * Paystack lists them. POST /refund takes no idempotency key, so this is how a refund request whose answer was lost
+     * (a timeout) is found again before anything is sent twice (EA-2 / F-06).
+     *
+     * @return list<array{id: string, status: string, amount: int, merchant_note: ?string}>
+     *
+     * @throws PaymentGatewayException
+     */
+    public function listRefunds(string $transaction): array
+    {
+        $data = $this->send('refund/list', fn (PendingRequest $http) => $http->get('refund', ['transaction' => $transaction, 'perPage' => 100]));
+
+        if (! array_is_list($data)) {
+            throw PaymentGatewayException::malformed();
+        }
+
+        $out = [];
+
+        foreach ($data as $row) {
+            if (! is_array($row) || ! is_scalar($row['id'] ?? null) || ! is_string($row['status'] ?? null) || ! is_numeric($row['amount'] ?? null)) {
+                throw PaymentGatewayException::malformed();
+            }
+
+            $out[] = [
+                'id' => (string) $row['id'],
+                'status' => strtolower($row['status']),
+                'amount' => (int) $row['amount'],
+                'merchant_note' => is_string($row['merchant_note'] ?? null) ? $row['merchant_note'] : null,
+            ];
+        }
+
+        return $out;
     }
 
     private function isPaystackCheckoutUrl(string $url): bool

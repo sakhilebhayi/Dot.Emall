@@ -200,13 +200,14 @@ class LedgerService
 
                     $effective = (int) LedgerEntry::query()->where('order_group_id', $entry->order_group_id)->sum('net_cents');
 
-                    $updated = LedgerEntry::query()->whereKey($entry->id)->where('status', 'held')
-                        ->update(['status' => 'released', 'released_at' => $now]);
+                    $updated = $this->release($entry, $now);
 
                     if ($updated === 1) {
                         $released++;
                         $net += $effective;
                         $bySeller[$entry->seller_id][$entry->order_id] = ($bySeller[$entry->seller_id][$entry->order_id] ?? 0) + $effective;
+                    } elseif ($this->hasOpenReturn($entry->order_group_id)) {
+                        $skipped++;
                     }
                 }
             });
@@ -259,6 +260,35 @@ class LedgerService
         }
 
         return $out;
+    }
+
+    /**
+     * EA-2 / F-07: the release itself re-checks for an open return, in the same statement that writes it, so a return opened
+     * after hasOpenReturn() looked is never released anyway. On PostgreSQL the order row is also locked first: ReturnService
+     * locks the same row while it opens a return, so one still being written finishes before the UPDATE reads. SQLite
+     * serialises writers, and the UPDATE's subquery runs under its write lock, so there it needs no transaction (a
+     * read-then-write transaction on SQLite can fail with a busy snapshot under load).
+     */
+    private function release(LedgerEntry $entry, Carbon $now): int
+    {
+        $open = collect(ReturnStatus::cases())->filter->isOpen()->map->value->values()->all();
+
+        $write = fn (): int => LedgerEntry::query()->whereKey($entry->id)->where('status', 'held')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('return_requests')
+                ->join('order_items', 'order_items.id', '=', 'return_requests.order_item_id')
+                ->where('order_items.order_group_id', $entry->order_group_id)
+                ->whereIn('return_requests.status', $open))
+            ->update(['status' => 'released', 'released_at' => $now]);
+
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            return $write();
+        }
+
+        return DB::transaction(function () use ($entry, $write): int {
+            Order::query()->whereKey($entry->order_id)->lockForUpdate()->value('id');
+
+            return $write();
+        });
     }
 
     private function hasOpenReturn(int $groupId): bool
