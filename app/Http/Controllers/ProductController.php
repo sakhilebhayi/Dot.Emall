@@ -9,7 +9,6 @@ use App\Services\Discovery\RecentlyViewed;
 use App\Services\Discovery\Recommender;
 use App\Services\Storefront\ProductPage;
 use App\Services\Storefront\ProductReviews;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
@@ -33,19 +32,6 @@ class ProductController extends Controller
     public function index(Request $request): View
     {
         return app(SearchController::class)->index($request);
-    }
-
-    /**
-     * A name search that behaves the same on every database: case-insensitive (PostgreSQL's LIKE is case sensitive, so
-     * "samsung" found nothing in production while SQLite found "Samsung"), and a literal % or _ typed by the buyer is
-     * matched as itself instead of acting as a wildcard.
-     */
-    private function whereNameContains(Builder $query, string $search): Builder
-    {
-        $operator = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
-
-        return $query->whereRaw("name {$operator} ? escape '\\'", ['%'.$escaped.'%']);
     }
 
     /**

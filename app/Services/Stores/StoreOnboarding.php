@@ -8,6 +8,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\Addresses\AddressRules;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -189,7 +190,7 @@ class StoreOnboarding
         return $store->refresh();
     }
 
-    /** @return Illuminate\Support\Collection<int, Store> */
+    /** @return Collection<int, Store> */
     public function reviewQueue()
     {
         return Store::query()->where('status', StoreStatus::PendingReview->value)->orderBy('submitted_at')->with('owner:id,name,email')->get();

@@ -12,7 +12,7 @@
 
 <br /><br />
 
-**Part of the [Dot Ecosystem](https://github.com/sakhileb/InfoDot)** &nbsp;·&nbsp; `emall.infodot.app`
+**Part of the [Dot Ecosystem](https://github.com/sakhileb/InfoDot)** &nbsp;·&nbsp; `emall.infodot.co.za`
 
 </div>
 
@@ -139,7 +139,7 @@ php artisan serve
 > value you later correct by hand.
 
 > **Ecosystem SSO:** Set `DB_*` env vars to the shared Dot ecosystem PostgreSQL instance and
-> `APP_URL=https://emall.infodot.app`. Users authenticated elsewhere in the ecosystem gain access
+> `APP_URL=https://emall.infodot.co.za`. Users authenticated elsewhere in the ecosystem gain access
 > automatically via the Sanctum handoff at `/auth/ecosystem`.
 
 ## Storefront currency

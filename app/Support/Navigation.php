@@ -161,11 +161,9 @@ final class Navigation
 
         $hasStore = false;
         $isOperator = false;
-        try {
-            $hasStore = $user && $user->store !== null;
-            $isOperator = $user && (bool) ($user->is_platform_operator ?? false);
-        } catch (Throwable) {
-        }
+        // (EA-6, Q-02: a try/catch here caught nothing: reading these two attributes does not throw.)
+        $hasStore = $user && $user->store !== null;
+        $isOperator = $user && (bool) ($user->is_platform_operator ?? false);
 
         return ['user' => $user, 'hasStore' => (bool) $hasStore, 'isOperator' => (bool) $isOperator];
     }

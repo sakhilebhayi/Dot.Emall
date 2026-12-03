@@ -6,7 +6,7 @@ Production is `https://emall.infodot.co.za`, on the shared cPanel account that a
 
 | Workflow | Runs | What it does |
 |---|---|---|
-| `ci.yml` | every PR and push; called by `deploy.yml` | PHPUnit on PHP 8.4 with in-memory SQLite. The release gate. (Added by the open "CI: run tests on every pull request" PR #5; `deploy.yml` calls it with `uses: ./.github/workflows/ci.yml` and fails without it.) |
+| `ci.yml` | every PR and push; called by `deploy.yml` | The release gate: PHPUnit on in-memory SQLite and on PostgreSQL, the signed-in smoke check, the accessibility sweep, and (EA-6) PHPStan against a baseline, Pint, `composer audit` and `npm audit`. `deploy.yml` calls it with `uses: ./.github/workflows/ci.yml` and fails without it. |
 | `drift.yml` | manual, **read-only** | Compares every tracked file of `main` with the host's copy (sha256) and prints counts and paths. Run it before the takeover. |
 | `deploy.yml` | manual, `confirm=adopt` once, then `confirm=deploy` | See below. |
 
@@ -135,7 +135,7 @@ On PostgreSQL there is no automatic database restore point: take a `pg_dump` fir
 - No Dot.Brain guardian health document and no scheduler heartbeat probe (so no `scheduler-watchdog.yml`). Database copies: the per-deploy SQLite snapshot (Rollback) and InfoDot's nightly encrypted backup.
 - A shared cPanel host cannot run Reverb or any daemon (see above).
 - `crontab -l` can transiently answer empty on this host; the step retries and refuses to write rather than guess. A red cron step is safe to re-run.
-- Order, cart and review features are fully synchronous. There is no payment provider in the app, so nothing here moves money.
+- Card payment is taken by Paystack (the app keeps the reference and result, never card details); order notices are queued and sent by the queue worker the deploy installs. This pipeline itself moves no money.
 
 ## What was and was not verified
 

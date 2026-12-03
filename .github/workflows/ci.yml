@@ -3,8 +3,8 @@ name: CI
 # Runs the test suite on every pull request (whatever its base branch, so stacked
 # PRs are covered) and on pushes to the trunk. `tests` uses in-memory SQLite
 # from phpunit.xml and fakes Vite, so no database or asset build is needed.
-# `tests-postgres` runs the same suite on PostgreSQL 16 (phpunit.pgsql.xml), which
-# is what production runs: LIKE is case sensitive there, numeric(12,2) overflows,
+# `tests-postgres` runs the same suite on PostgreSQL 16 (phpunit.pgsql.xml), the second
+# engine the code supports (production runs SQLite): LIKE is case sensitive there, numeric(12,2) overflows,
 # FOR UPDATE really locks, and the parallel-checkout tests (stock, promo count,
 # payment and cancellation races) only run there. SQLite alone hid all of that.
 on:
@@ -14,11 +14,60 @@ on:
     branches: [main]
   pull_request:
 
+# EA-6 (O-04): the group includes the event, so a push to main and the deploy's own call of this workflow never cancel each other; only a newer
+# run on the same pull request cancels an older one. Jobs get read-only repository access.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
+  # EA-6 (Q-02): style and static analysis. PHPStan at level 5 against a baseline of the findings that existed on 3 Dec 2026: a NEW finding fails
+  # the run. The baseline may only shrink.
+  code-quality:
+    name: Pint and PHPStan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: composer:v2
+          coverage: none
+          extensions: sqlite3, pdo_sqlite, mbstring, intl, bcmath, curl
+      - run: cp .env.example .env
+      - run: composer install --no-interaction --prefer-dist
+      - run: php artisan key:generate
+      - name: Pint
+        run: ./vendor/bin/pint --test
+      - name: PHPStan
+        run: ./vendor/bin/phpstan analyse --no-progress --memory-limit=3G
+
+  # EA-6 (O-04): a known advisory in either lock file fails the run. Dependabot opens the upgrade.
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: cp .env.example .env
+      - run: composer install --no-interaction --prefer-dist --no-scripts
+      - name: composer audit
+        run: composer audit --locked --no-interaction
+      - name: npm audit (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
