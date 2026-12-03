@@ -73,7 +73,7 @@ class SecurityHeaders
             // Same origin only: Livewire, the search suggestions and the cart all talk to this host. Not "any https host": a script that reached a page must
             // not be able to send what it reads somewhere else.
             "connect-src 'self'".(app()->isLocal() ? ' ws:' : ''),
-            "frame-ancestors 'self'",
+            "frame-ancestors 'none'", // EA-6 (S-08): no page of this site is meant to be framed, not even by itself
             "object-src 'none'",
             "base-uri 'self'",
             'report-uri /csp-report',

@@ -7,7 +7,9 @@ use App\Models\PersonalAccessToken;
 use App\Support\EssentialCron;
 use App\Support\Shop;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
@@ -29,6 +31,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         EssentialCron::listen();
+
+        // EA-6 (P-03): outside production a relation read one row at a time (an N+1) is reported to the log, so it shows up in development and in the
+        // suite, where only two tests used to guard it. It is never thrown and never active in production.
+        if (! $this->app->isProduction()) {
+            Model::preventLazyLoading();
+            Model::handleLazyLoadingViolationUsing(function ($model, string $relation): void {
+                Log::warning('Lazy loading: '.get_class($model).'::'.$relation);
+            });
+        }
 
         // R-50: Livewire updates from a page in the signed-in area carry that page's entitlement check with them.
         Livewire::addPersistentMiddleware([EnsureCompanyEntitled::class]);
