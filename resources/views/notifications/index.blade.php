@@ -21,6 +21,12 @@
             @endforelse
         </ul>
 
-        {{ $notifications->links() }}
+        @if ($notifications->hasPages())
+            <nav aria-label="Notifications pages" style="display: flex; gap: 1rem; align-items: center;">
+                @if ($notifications->previousPageUrl())<a href="{{ $notifications->previousPageUrl() }}" rel="prev">Newer</a>@endif
+                <span>Page {{ $notifications->currentPage() }} of {{ $notifications->lastPage() }}</span>
+                @if ($notifications->nextPageUrl())<a href="{{ $notifications->nextPageUrl() }}" rel="next">Older</a>@endif
+            </nav>
+        @endif
     </div>
 </x-account-layout>
