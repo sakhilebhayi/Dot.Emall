@@ -29,10 +29,32 @@ class NotificationBell extends Component
         $this->loaded = true;
     }
 
-    public function markAsRead(string $notificationId): void
+    /** Marks one notice read and, when it carries a same-site destination, goes there (EA-4, U-02: the stored link was never used). */
+    public function markAsRead(string $notificationId): mixed
     {
-        auth()->user()->notifications()->where('id', $notificationId)->first()?->markAsRead();
+        $notification = auth()->user()->notifications()->where('id', $notificationId)->first();
+        $notification?->markAsRead();
         unset($this->notifications, $this->unreadCount);
+
+        $url = (string) ($notification?->data['url'] ?? '');
+
+        return $this->isOurs($url) ? $this->redirect($url) : null;
+    }
+
+    /** Only a path on this site, or a full URL on this site's own host: never an open redirect. */
+    private function isOurs(string $url): bool
+    {
+        if ($url === '') {
+            return false;
+        }
+
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+            return true;
+        }
+
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return is_string($host) && strcasecmp($host, (string) parse_url((string) config('app.url'), PHP_URL_HOST)) === 0 && in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true);
     }
 
     #[On('notifications-refresh')]

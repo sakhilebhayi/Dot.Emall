@@ -28,3 +28,7 @@ Schedule::command('emall:escalate-returns')->hourly()->withoutOverlapping(30);
 // EA-2 / F-06: refunds Paystack has not settled (a timed-out request, a webhook that never came) are re-checked and settled;
 // the buyer is told when the money is back, so it is essential under the 2026-11-27 cron rule (config/dot_cron.php).
 Schedule::command('emall:refunds-recheck')->hourly()->withoutOverlapping(30);
+
+// EA-4 (E-05): read notices past their keep period are removed. It sends nothing, so it is not on the essential list and stays paused with the rest
+// under the owner's essential-only cron order.
+Schedule::command('emall:notifications:prune')->dailyAt('04:40')->withoutOverlapping(30);

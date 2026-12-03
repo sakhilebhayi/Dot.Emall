@@ -5,11 +5,10 @@ namespace App\Notifications;
 use App\Models\OrderItem;
 
 /**
- * In-app (database channel) notification sent to the buyer when a seller
- * updates the fulfillment status of one of their order's line items.
- * Dispatched from SellerOrderController::updateItemStatus() — one
- * notification per status change, matching NewOrderNotification's
- * database-channel-only convention.
+ * Notice sent to the buyer when a seller updates the fulfillment status of one
+ * of their order's line items: an in-app row and, by the person's preferences,
+ * an e-mail (every EmallNotification is both, and queued; EA-4 corrected the
+ * old "database only" comment).
  */
 class OrderItemStatusUpdatedNotification extends EmallNotification
 {

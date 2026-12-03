@@ -13,9 +13,9 @@ use Illuminate\Support\Facades\Log;
  * Tells each seller on a new order, once, that they have something to
  * fulfil. That moment is OrderPlaced for an order that needs no payment, and
  * OrderPaid for one that does: sellers hear nothing about an order the buyer
- * may never pay for. Database notifications only -- no mail, no HTTP, nothing that can
- * fail slowly or leave the platform. Runs synchronously after the order's
- * transaction has committed (OrderPlaced is dispatched after commit).
+ * may never pay for. The notice is an in-app row and, by the seller's preferences, an
+ * e-mail; it is queued (EA-4), so nothing here waits on the mail server. Runs after the
+ * order's transaction has committed (OrderPlaced is dispatched after commit).
  *
  * Sellers are found from the seller_id / store_id snapshot on the order's
  * lines, so exactly one notification is sent per seller no matter how many

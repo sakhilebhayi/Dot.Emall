@@ -200,6 +200,7 @@ final class SignedInSmoke
             ['who' => 'buyer', 'uri' => '/account/addresses'],
             ['who' => 'buyer', 'uri' => "/account/addresses/{$w['address']->id}/edit"],
             ['who' => 'buyer', 'uri' => '/account/notifications'],
+            ['who' => 'buyer', 'uri' => '/notifications'],
             ['who' => 'buyer', 'uri' => '/account/privacy'],
             ['who' => 'buyer', 'uri' => '/account/privacy/export'],
             ['who' => 'buyer', 'uri' => '/user/profile'],

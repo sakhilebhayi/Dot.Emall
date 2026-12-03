@@ -29,7 +29,7 @@ const STOCKED = {
             const add = page.getByRole('button', { name: /add to cart/i }).first();
             if (await add.count()) { await add.click(); await page.waitForLoadState('networkidle'); }
         },
-        pages: ['/dashboard', '/cart', '/checkout', '/orders', { find: '/orders', link: 'a[href*="/orders/"]', as: 'order' }, '/wishlist', '/account', '/account/addresses', '/account/notifications', '/account/returns', '/recently-viewed', '/assistant?text=a+lamp+for+a+desk'],
+        pages: ['/dashboard', '/cart', '/checkout', '/orders', { find: '/orders', link: 'a[href*="/orders/"]', as: 'order' }, '/wishlist', '/account', '/account/addresses', '/account/notifications', '/notifications', '/account/returns', '/recently-viewed', '/assistant?text=a+lamp+for+a+desk'],
     },
     seller: { user: DEMO('lerato'), pages: ['/sell/dashboard', '/sell/products', '/sell/products/create', '/sell/orders', '/sell/returns', '/sell/reviews', '/sell/ledger', '/sell/shipping', '/sell/store/edit', '/sell/promo-codes', '/sell/analytics'] },
     operator: { user: DEMO('operator'), pages: ['/operator', '/operator/moderation', '/operator/products', '/operator/stores', '/operator/payments', '/operator/returns', '/operator/people', '/operator/ledger', '/operator/reports', '/operator/health', '/operator/catalogue/categories'] },

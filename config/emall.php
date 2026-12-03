@@ -140,4 +140,9 @@ return [
     // the network. It is honoured only when APP_ENV is local or testing (App\Providers\CheckoutServiceProvider); in any other
     // environment the flag does nothing, the routes do not exist and the real client is used.
     'e2e_fake_paystack' => filter_var(env('EMALL_E2E_FAKE_PAYSTACK', false), FILTER_VALIDATE_BOOL),
+
+    // EA-4 (E-05): how long a notice is kept after it has been read. Unread notices are never removed.
+    'notifications' => [
+        'keep_read_days' => (int) env('EMALL_NOTIFICATIONS_KEEP_READ_DAYS', 90),
+    ],
 ];

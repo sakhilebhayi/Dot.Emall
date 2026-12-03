@@ -5,6 +5,8 @@ namespace App\Notifications;
 use App\Notifications\Channels\DotNotifyChannel;
 use App\Services\Notifications\NotificationPreferences;
 use App\Services\Notify\NotifyClient;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -16,9 +18,23 @@ use Illuminate\Notifications\Notification;
  * as the in-app row, so the two can never disagree.
  *
  * A guest (an AnonymousNotifiable with only an e-mail address) gets mail only.
+ *
+ * Queued (EA-4): the in-app row and the e-mail appear when the queue worker next runs (it runs every minute), not inside the request.
  */
-abstract class EmallNotification extends Notification
+abstract class EmallNotification extends Notification implements ShouldQueueAfterCommit
 {
+    // EA-4 (E-02): every notice is queued, after the database commit that caused it, with retries and a growing wait. Checkout, the Paystack
+    // webhook and the seller's actions used to wait on the mail server (the SMTP timeout was unset), and a failed send was logged and dropped.
+    use Queueable;
+
+    public int $tries = 4;
+
+    /** @return list<int> seconds to wait before each retry */
+    public function backoff(): array
+    {
+        return [60, 300, 900];
+    }
+
     /** transactional | alerts | marketing (see NotificationPreferences) */
     protected string $category = NotificationPreferences::TRANSACTIONAL;
 
