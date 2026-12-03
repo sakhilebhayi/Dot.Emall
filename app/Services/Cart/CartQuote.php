@@ -5,6 +5,7 @@ namespace App\Services\Cart;
 use App\Models\PromoCode;
 use App\Services\Shipping\Region;
 use App\Services\Shipping\ShippingQuote;
+use App\Support\Actor;
 use App\Support\Money;
 use App\Support\Shop;
 use App\Support\Vat;
@@ -121,8 +122,9 @@ class CartQuote
         foreach ($candidates as $promo) {
             $eligible = (int) ($itemsByStore[$promo->store_id] ?? 0);
 
-            // The seller's conditions (minimum spend, a cap per buyer). A guest's e-mail is not known yet; checkout enforces it.
-            if ($promo->refusalFor($eligible, auth()->id()) !== null) {
+            // The seller's conditions (minimum spend, a cap per buyer). A guest's e-mail is not known yet (checkout enforces it);
+            // their client markers are, so the preview already agrees with checkout on those.
+            if ($promo->refusalFor($eligible, auth()->id(), null, auth()->check() ? [] : Actor::checkoutMarks()) !== null) {
                 continue;
             }
 

@@ -17,11 +17,23 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      */
     public function update(User $user, array $input): void
     {
+        $managed = self::emailIsManagedByInfoDot();
+
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'photo' => ['nullable', 'mimes:jpg,jpeg,png', 'max:1024'],
-        ])->validateWithBag('updateProfileInformation');
+        ])->after(function ($validator) use ($managed, $user, $input) {
+            // EA-1 S-05: with the central sign-in on, the address is the InfoDot identity's. Typing another one here would
+            // only block that address's owner from signing in later ("linked elsewhere").
+            if ($managed && mb_strtolower(trim((string) ($input['email'] ?? ''))) !== mb_strtolower((string) $user->email)) {
+                $validator->errors()->add('email', 'Your e-mail address comes from your InfoDot account. To change it, change it in InfoDot.');
+            }
+        })->validateWithBag('updateProfileInformation');
+
+        if ($managed) {
+            $input['email'] = $user->email;
+        }
 
         if (isset($input['photo'])) {
             $user->updateProfilePhoto($input['photo']);
@@ -45,6 +57,12 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             // and inherit that stranger's guest orders, with their delivery name, address and phone, at the next sign-in.
             'email_verified_at' => $changed ? null : false,
         ], fn ($v) => $v !== false))->save();
+    }
+
+    /** EA-1 S-05: while the central InfoDot sign-in is on, the local e-mail is not edited here. */
+    public static function emailIsManagedByInfoDot(): bool
+    {
+        return (bool) config('dotsso.enabled');
     }
 
     /**

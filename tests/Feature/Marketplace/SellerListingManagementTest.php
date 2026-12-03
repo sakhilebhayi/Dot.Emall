@@ -62,14 +62,15 @@ class SellerListingManagementTest extends TestCase
         $this->assertSame(12, $product->stock);
     }
 
-    public function test_editing_does_not_reset_an_approved_listings_moderation_status(): void
+    public function test_a_price_and_stock_edit_does_not_reset_an_approved_listings_moderation_status(): void
     {
         $seller = User::factory()->withPersonalTeam()->create();
         $store = $this->makeStore($seller);
         $product = $this->makeProduct($store, ['status' => 'approved']);
 
+        // A rename is a material edit and goes back to review (EA-1 F-04, ListingReReviewTest); price and stock never do.
         $this->actingAs($seller)->patch(route('seller.products.update', $product), [
-            'name' => 'Renamed', 'price' => 25, 'stock' => 10,
+            'name' => $product->name, 'description' => $product->description, 'category_id' => $product->category_id, 'price' => 25, 'stock' => 10,
         ]);
 
         $this->assertSame('approved', $product->fresh()->status);

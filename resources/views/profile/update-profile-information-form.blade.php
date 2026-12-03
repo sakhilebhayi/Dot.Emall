@@ -62,7 +62,14 @@
         <!-- Email -->
         <div class="col-span-6 sm:col-span-4">
             <x-label for="email" value="{{ __('Email') }}" />
-            <x-input id="email" type="email" class="mt-1 block w-full" wire:model="state.email" required autocomplete="username" />
+            @if (App\Actions\Fortify\UpdateUserProfileInformation::emailIsManagedByInfoDot())
+                <x-input id="email" type="email" class="mt-1 block w-full" wire:model="state.email" required autocomplete="username" readonly aria-describedby="email-managed" />
+                <p id="email-managed" class="text-sm mt-2 text-gray-600 dark:text-gray-400">
+                    {{ __('Your e-mail address comes from your InfoDot account, which you use to sign in. To change it, change it in InfoDot.') }}
+                </p>
+            @else
+                <x-input id="email" type="email" class="mt-1 block w-full" wire:model="state.email" required autocomplete="username" />
+            @endif
             <x-input-error for="email" class="mt-2" />
 
             @if (Laravel\Fortify\Features::enabled(Laravel\Fortify\Features::emailVerification()) && ! $this->user->hasVerifiedEmail())

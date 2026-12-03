@@ -119,8 +119,10 @@ class ProductReviews
             return ['state' => 'reviewed', 'message' => null];
         }
 
-        if ($product->store->owner_id === $user->id) {
-            return ['state' => 'own', 'message' => 'This is your own listing, so you cannot review it.'];
+        if ($this->members->canSpeakFor($user, $product->store)) {
+            return ['state' => 'own', 'message' => $product->store->owner_id === $user->id
+                ? 'This is your own listing, so you cannot review it.'
+                : 'You are part of the team that runs this store, so you cannot review its products.'];
         }
 
         if ($this->reviews->hasPurchased($user, $product)) {

@@ -108,6 +108,35 @@ final class Actor
         return self::hashFor('s:'.$token);
     }
 
+    /** EA-1: a keyed marker for a guest checkout's client address. Never the address itself; never joins to browsing rows. */
+    public static function hashForCheckoutIp(string $ip): string
+    {
+        return self::hashFor('checkout-ip:'.$ip);
+    }
+
+    /** EA-1: a keyed marker for a guest checkout's browser session, separate from the browsing actor hash. */
+    public static function hashForCheckoutSession(string $token): string
+    {
+        return self::hashFor('checkout-session:'.$token);
+    }
+
+    /**
+     * The current guest's checkout markers (client address, browser session), for the cart preview. Never creates a session
+     * token: no token yet means no marker.
+     *
+     * @return array{ip?: string, session?: string}
+     */
+    public static function checkoutMarks(?Request $request = null): array
+    {
+        $request ??= request();
+        $session = self::sessionToken($request);
+
+        return array_filter([
+            'ip' => filled($request->ip()) ? self::hashForCheckoutIp((string) $request->ip()) : null,
+            'session' => $session !== null ? self::hashForCheckoutSession($session) : null,
+        ]);
+    }
+
     private static function hashFor(string $subject): string
     {
         $key = (string) config('app.key');

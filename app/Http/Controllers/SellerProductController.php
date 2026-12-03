@@ -13,6 +13,7 @@ use App\Services\Catalogue\ProductVariants;
 use App\Services\ProductImages;
 use App\Services\Seller\CategoryOptions;
 use App\Services\Seller\FeePreview;
+use App\Services\Seller\ListingReReview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -183,10 +184,10 @@ class SellerProductController extends Controller
     }
 
     /**
-     * Editing does not reset an approved listing back to pending_approval -- re-review on every price/stock tweak would
-     * make routine restocking unusable, and moderation here only ever gated the original listing.
+     * Price and stock edits do not reset an approved listing (re-review on every restock would make routine work
+     * unusable). A change to its name, description or category does send it back to review (EA-1 F-04, ListingReReview).
      */
-    public function update(Product $product, Request $request, Inventory $inventory): RedirectResponse
+    public function update(Product $product, Request $request, Inventory $inventory, ListingReReview $reReview): RedirectResponse
     {
         Gate::authorize('update', $product);
 
@@ -204,7 +205,9 @@ class SellerProductController extends Controller
             'low_stock_threshold' => 'nullable|integer|min:0|max:'.self::MAX_STOCK,
         ]);
 
-        $adjusted = DB::transaction(function () use ($product, $validated, $request, $inventory) {
+        $reviewAgain = false;
+
+        $adjusted = DB::transaction(function () use ($product, $validated, $request, $inventory, $reReview, &$reviewAgain) {
             // The row lock serialises this with checkout, which decrements stock under the same lock (products first,
             // then variants, always in that order).
             $current = Product::query()->lockForUpdate()->findOrFail($product->id);
@@ -235,7 +238,13 @@ class SellerProductController extends Controller
                 $values['price'] = $validated['price'];
             }
 
-            $current->update($values);
+            $current->fill($values);
+            $material = $current->isDirty(ListingReReview::MATERIAL);
+            $current->save();
+
+            if ($material) {
+                $reviewAgain = $reReview->afterMaterialEdit($current);
+            }
 
             if ($variant === null) {
                 return null;
@@ -246,9 +255,11 @@ class SellerProductController extends Controller
             return $stock !== (int) $validated['stock'] ? $stock : null;
         });
 
-        return redirect()->route('seller.products.edit', $product)->with('status', $adjusted === null
+        $message = $adjusted === null
             ? 'Listing updated.'
-            : "Listing updated. Stock is {$adjusted}, not the number on the form, because units were sold while you were editing.");
+            : "Listing updated. Stock is {$adjusted}, not the number on the form, because units were sold while you were editing.";
+
+        return redirect()->route('seller.products.edit', $product)->with('status', $reviewAgain ? $message.' '.ListingReReview::message() : $message);
     }
 
     /** The specifications the category asks for. Replaces the product's set; a required one left empty is refused with its name. */

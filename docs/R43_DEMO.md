@@ -111,7 +111,7 @@ due, and printing the **guest order link**.
 | Nomsa | nothing: the first-login state |
 
 Order numbers are stable on an empty database (the first run gives order 1 to 32 in the order above); use
-`/dev/login/<key>@emall-demo.test?to=/path` to sign in as anyone.
+`/dev/login/<key>@emall-demo.test?to=/path` to sign in as anyone (needs `EMALL_DEV_ROUTES=true` in `.env` as well as a local `APP_ENV`).
 
 **Guest order.** `guest.shopper@emall-demo.test` has a paid order with one parcel shipped. The command prints
 `Guest order link (no sign-in needed): <APP_URL>/guest/orders/<id>/<token>` every time. The link is stable for a given

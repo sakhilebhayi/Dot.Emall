@@ -18,19 +18,12 @@ class EcosystemSsoPostTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** InfoDot's launch page, as the browser reports it: InfoDot's host when this app is told it, else this app's parent domain. */
+    /** InfoDot's launch page, as the browser reports it: the host of the redeem URL, else of the SSO issuer (EA-1 S-06). */
     private function fromInfodot(): array
     {
-        $infodot = parse_url((string) config('ecosystem.infodot.redeem_url', ''), PHP_URL_HOST);
+        $infodot = parse_url((string) config('ecosystem.infodot.redeem_url', ''), PHP_URL_HOST) ?: parse_url((string) config('dotsso.issuer', ''), PHP_URL_HOST);
 
-        if (is_string($infodot) && $infodot !== '') {
-            return ['Origin' => 'https://'.$infodot];
-        }
-
-        $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
-        $parent = str_contains($host, '.') ? substr($host, strpos($host, '.') + 1) : $host;
-
-        return ['Origin' => 'https://'.$parent];
+        return ['Origin' => 'https://'.$infodot];
     }
 
     /**
@@ -162,5 +155,28 @@ class EcosystemSsoPostTest extends TestCase
 
         $this->post('/auth/ecosystem', ['token' => $this->token($user)], ['Origin' => 'https://infodot.co.za'])->assertRedirect();
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_without_a_redeem_url_only_the_configured_infodot_origin_is_accepted_never_a_sibling(): void
+    {
+        config(['ecosystem.infodot.redeem_url' => null, 'dotsso.issuer' => 'https://infodot.co.za', 'app.url' => 'https://emall.infodot.co.za']);
+        $user = User::factory()->create();
+
+        foreach (['https://evil.infodot.co.za', 'https://tasks.infodot.co.za', 'https://emall.infodot.co.za', 'https://infodot.co.za.evil.example'] as $origin) {
+            $this->post('/auth/ecosystem', ['token' => $this->token($user)], ['Origin' => $origin])->assertStatus(303)->assertRedirect('/login');
+            $this->assertGuest();
+        }
+
+        $this->post('/auth/ecosystem', ['token' => $this->token($user)], ['Origin' => 'https://infodot.co.za'])->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_with_no_infodot_address_configured_a_cross_site_post_is_refused(): void
+    {
+        config(['ecosystem.infodot.redeem_url' => null, 'dotsso.issuer' => '', 'app.url' => 'https://emall.infodot.co.za']);
+        $user = User::factory()->create();
+
+        $this->post('/auth/ecosystem', ['token' => $this->token($user)], ['Origin' => 'https://infodot.co.za'])->assertStatus(303)->assertRedirect('/login');
+        $this->assertGuest();
     }
 }

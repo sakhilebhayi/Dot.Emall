@@ -40,7 +40,7 @@ class Order extends Model
         'promo_discount_type', 'promo_discount_value', 'promo_released_at', 'promo_free_shipping',
         'discount_amount', 'delivery_total', 'vat_total', 'total', 'shipping_name', 'shipping_address',
         'shipping_phone', 'shipping_snapshot', 'idempotency_key', 'requires_payment', 'payment_status', 'paid_at',
-        'delivered_at', 'guest_email',
+        'delivered_at', 'guest_email', 'buyer_ip_hash', 'buyer_session_hash',
     ];
 
     // The guest token columns are never mass-assignable: only App\Services\Guests\GuestOrderAccess writes them.

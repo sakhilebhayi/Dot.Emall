@@ -124,6 +124,27 @@ class SellerPromoTest extends TestCase
         $guest('gina@example.test');
     }
 
+    public function test_a_guest_cap_also_counts_the_same_browser_session_and_client_address_whatever_the_e_mail(): void
+    {
+        [$seller, $kettle] = $this->shippingSeller([], ['price' => 100, 'stock' => 20]);
+        PromoCode::factory()->create(['store_id' => $seller->store->id, 'code' => 'ONCE', 'discount_type' => 'percent', 'discount_value' => 10, 'per_user_limit' => 1]);
+        $variant = $kettle->variants()->first();
+        $guest = fn (string $email, string $ip, string $session) => app(CheckoutService::class)->placeAsGuest($email, [['variant_id' => $variant->id, 'quantity' => 1]], ['shipping_address' => '1 Road', 'shipping_name' => 'G', 'promo_code' => 'ONCE'], (string) Str::uuid(), $ip, $session);
+
+        $this->assertNotNull($guest('one@example.test', '203.0.113.1', 'session-aaaaaaaaaaaaaaaaaaaaaaaa')->promo_code_id);
+
+        foreach ([['two@example.test', '203.0.113.2', 'session-aaaaaaaaaaaaaaaaaaaaaaaa'], ['three@example.test', '203.0.113.1', 'session-bbbbbbbbbbbbbbbbbbbbbbbb']] as [$email, $ip, $session]) {
+            try {
+                $guest($email, $ip, $session);
+                $this->fail("{$email}: the same session or address should not get the code again");
+            } catch (CheckoutException $e) {
+                $this->assertStringContainsString('not valid', $e->getMessage());
+            }
+        }
+
+        $this->assertNotNull($guest('four@example.test', '198.51.100.4', 'session-cccccccccccccccccccccccc')->promo_code_id, 'another guest still has their own use');
+    }
+
     public function test_the_total_use_limit_and_an_expiry_still_work_alongside_the_new_conditions(): void
     {
         [$seller, $kettle] = $this->shippingSeller([], ['price' => 100, 'stock' => 20]);

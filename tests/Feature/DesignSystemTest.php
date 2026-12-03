@@ -225,7 +225,7 @@ class DesignSystemTest extends TestCase
         $routes = file_get_contents(dirname(__DIR__, 2).'/routes/web.php');
         $block = substr($routes, strpos($routes, '// --- dev ---'), strpos($routes, '// --- end dev ---') - strpos($routes, '// --- dev ---'));
 
-        $this->assertStringContainsString("app()->environment('local', 'testing')", $block);
+        $this->assertStringContainsString("app()->environment('local', 'testing') && config('app.dev_routes')", $block);
         $this->assertStringContainsString("Route::view('/dev/kit'", $block);
         $this->assertSame(1, substr_count($routes, "Route::view('/dev/kit'"), 'the gallery is registered once, inside the block');
     }

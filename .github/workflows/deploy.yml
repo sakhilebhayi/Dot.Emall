@@ -554,6 +554,18 @@ jobs:
             fi
           done
 
+          # ---- security.txt (EA-1 O-05): the docroot's /.well-known/ may hold the host's own files (AutoSSL's
+          # acme-challenge), so only this one file is copied into it, never the folder mirrored or replaced. Nothing
+          # to do when the docroot is <app>/public (the file is already there from the checkout).
+          WELLKNOWN="$DOCROOT/.well-known"
+          if [ "$(cd "$WELLKNOWN" 2>/dev/null && pwd -P)" != "$(cd public/.well-known && pwd -P)" ]; then
+            if mkdir -p "$WELLKNOWN" && cp public/.well-known/security.txt "$WELLKNOWN/security.txt"; then
+              echo "== docroot .well-known/security.txt copied from public/.well-known"
+            else
+              echo "::warning::could not copy security.txt into $WELLKNOWN; the deploy goes on"
+            fi
+          fi
+
           # ---- database
           echo "== Pending migrations:"
           $PHP artisan migrate:status --pending 2>&1 | tail -25 || true
@@ -752,6 +764,9 @@ jobs:
             CODE=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$SITE_URL/$DOTUI" || true)
             if [ "$CODE" = "200" ]; then echo "200 $SITE_URL/$DOTUI"; else echo "::error::$SITE_URL/$DOTUI answered ${CODE:-no response} (expected 200): the docroot is not serving public/dot-ui"; FAILED=1; fi
           done
+          # EA-1 O-05: the security contact is served (a warning, not a failure: it never blocks a deploy).
+          CODE=$(curl -s --max-time 30 -o "$WORK/security.txt" -w '%{http_code}' "$SITE_URL/.well-known/security.txt" || true)
+          if [ "$CODE" = "200" ] && grep -q '^Contact: mailto:security@infodot.co.za' "$WORK/security.txt"; then echo "200 $SITE_URL/.well-known/security.txt"; else echo "::warning::$SITE_URL/.well-known/security.txt answered ${CODE:-no response} or without its Contact line: the docroot is not serving public/.well-known/security.txt"; fi
           # A GET-only route answering POST is a harmless 405: ~1 KB in
           # production, an ~840 KB stack-trace page when APP_DEBUG is on.
           curl -s --max-time 30 -o "$WORK/probe.html" -X POST "$SITE_URL/up" || true

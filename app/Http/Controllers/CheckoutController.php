@@ -130,10 +130,14 @@ class CheckoutController extends Controller
             $destination['shipping_phone'] = $input['phone'] ?? ($input['address']['phone'] ?? null);
         }
 
+        if ($user === null) {
+            Actor::forRequest($request); // makes sure this browser session has its anonymous token (EA-1 per-session caps)
+        }
+
         try {
             $order = $user !== null
                 ? $checkout->place($user, $destination, $input['checkout_token'], $request->ip())
-                : $checkout->placeAsGuest((string) $input['email'], $lines->map(fn ($l) => ['variant_id' => $l->variant->id, 'quantity' => $l->quantity])->all(), $destination, $input['checkout_token'], $request->ip());
+                : $checkout->placeAsGuest((string) $input['email'], $lines->map(fn ($l) => ['variant_id' => $l->variant->id, 'quantity' => $l->quantity])->all(), $destination, $input['checkout_token'], $request->ip(), Actor::sessionToken($request));
         } catch (PromoRejectedException $e) {
             return redirect()->route('checkout.show')->withInput()->withErrors(['promo_code' => $e->getMessage()]);
         } catch (PriceChangedException $e) {

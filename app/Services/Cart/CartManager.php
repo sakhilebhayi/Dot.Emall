@@ -6,6 +6,7 @@ use App\Models\CartItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Services\Community\StoreMembers;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -70,8 +71,10 @@ class CartManager
             throw new CartProblem('This item is not available.');
         }
 
-        if ($user !== null && $product->store->owner_id === $user->id) {
-            throw new CartProblem('This is your own listing, so you cannot buy it.', 'product_id');
+        if ($user !== null && app(StoreMembers::class)->canSpeakFor($user, $product->store)) {
+            throw new CartProblem($product->store->owner_id === $user->id
+                ? 'This is your own listing, so you cannot buy it.'
+                : 'You are part of the team that runs this store, so you cannot buy it.', 'product_id');
         }
 
         $quantity = max(1, $quantity);

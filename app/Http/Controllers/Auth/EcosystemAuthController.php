@@ -49,8 +49,8 @@ class EcosystemAuthController extends Controller
 
     /**
      * Login CSRF: a form on another site could sign a visitor in as someone else (the attacker's own valid
-     * token). A browser names the page that posted a cross-site form in Origin, so only InfoDot's launch page,
-     * on this app's parent domain (tasks.infodot.co.za -> infodot.co.za), is accepted.
+     * token). A browser names the page that posted a cross-site form in Origin, so only InfoDot's launch page is
+     * accepted: exactly InfoDot's origin (from the redeem URL, else the SSO issuer), never a sibling subdomain.
      */
     private function postedFromInfoDot(Request $request): bool
     {
@@ -63,20 +63,24 @@ class EcosystemAuthController extends Controller
             return in_array($request->headers->get('Sec-Fetch-Site'), ['same-origin', 'same-site'], true);
         }
 
-        $host = strtolower($host);
+        $infodot = self::infoDotHost();
 
-        // When this app knows InfoDot's address, exactly that origin is accepted, not a sibling subdomain.
-        $infodot = parse_url((string) config('ecosystem.infodot.redeem_url', ''), PHP_URL_HOST);
+        // EA-1 S-06: exactly InfoDot's own origin, never a sibling subdomain; with no InfoDot address known, nothing.
+        return $infodot !== null && strtolower($host) === $infodot;
+    }
 
-        if (is_string($infodot) && $infodot !== '') {
-            return $host === strtolower($infodot);
+    /** InfoDot's host: from the redeem URL, else from the SSO issuer. Null when neither is configured. */
+    private static function infoDotHost(): ?string
+    {
+        foreach ([config('ecosystem.infodot.redeem_url'), config('dotsso.issuer')] as $url) {
+            $host = parse_url((string) $url, PHP_URL_HOST);
+
+            if (is_string($host) && $host !== '') {
+                return strtolower($host);
+            }
         }
 
-        // An app without that setting falls back to its own parent domain.
-        $self = strtolower($request->getHost());
-        $parent = str_contains($self, '.') ? substr($self, strpos($self, '.') + 1) : $self;
-
-        return $host === $self || $host === $parent || str_ends_with($host, '.'.$parent);
+        return null;
     }
 
     private function refused(bool $unavailable = false): RedirectResponse

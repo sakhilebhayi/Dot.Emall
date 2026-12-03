@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\ProductImages;
+use App\Services\Seller\ListingReReview;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ProductImageController extends Controller
 {
-    public function store(Request $request, Product $product, ProductImages $images): RedirectResponse|JsonResponse
+    public function store(Request $request, Product $product, ProductImages $images, ListingReReview $reReview): RedirectResponse|JsonResponse
     {
         Gate::authorize('update', $product);
 
@@ -36,14 +37,20 @@ class ProductImageController extends Controller
             throw $e;
         }
 
+        // EA-1 F-04: new photos are a material change to an approved listing.
+        $status = $added->count().' '.($added->count() === 1 ? 'photo' : 'photos').' added.';
+
+        if ($added->isNotEmpty() && $reReview->afterMaterialEdit($product->refresh())) {
+            $status .= ' '.ListingReReview::message();
+        }
+
         if ($request->wantsJson()) {
-            $request->session()->flash('status', $added->count().' '.($added->count() === 1 ? 'photo' : 'photos').' added.');
+            $request->session()->flash('status', $status);
 
             return response()->json(['redirect' => route('seller.products.edit', $product).'#photos']);
         }
 
-        return redirect()->route('seller.products.edit', $product)
-            ->with('status', $added->count().' '.($added->count() === 1 ? 'photo' : 'photos').' added.');
+        return redirect()->route('seller.products.edit', $product)->with('status', $status);
     }
 
     public function destroy(Product $product, ProductImage $image, ProductImages $images): RedirectResponse

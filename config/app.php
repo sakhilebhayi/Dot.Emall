@@ -42,6 +42,12 @@ return [
     'debug' => (bool) env('APP_DEBUG', false),
 
     /*
+    | EA-1 S-02: the local sign-in and design-gallery routes (/dev/login, /dev/kit) need this switch as well as a local or
+    | testing APP_ENV. Off by default; never honoured in production (the routes are not registered there at all).
+    */
+    'dev_routes' => filter_var(env('EMALL_DEV_ROUTES', false), FILTER_VALIDATE_BOOL),
+
+    /*
     |--------------------------------------------------------------------------
     | Application URL
     |--------------------------------------------------------------------------
