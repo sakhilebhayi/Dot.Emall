@@ -22,5 +22,6 @@
                 @endforelse
             @endif
         </div>
+        <div class="dh-panel__foot"><a href="{{ route('notifications.index') }}">See all notifications</a></div>
     </x-dot.bell>
 </div>

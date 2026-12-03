@@ -26,6 +26,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\NotFoundController;
 use App\Http\Controllers\NotificationPreferenceController;
+use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\Operator\AuditController;
 use App\Http\Controllers\Operator\CatalogueAdminController;
 use App\Http\Controllers\Operator\ContentModerationController;
@@ -264,6 +265,9 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
     Route::delete('/account/addresses/{address}', [AddressController::class, 'destroy'])->name('account.addresses.destroy');
     Route::post('/account/addresses/{address}/default', [AddressController::class, 'makeDefault'])->name('account.addresses.default');
 
+    // EA-4 (U-02): the full list of notices, and mark-all-read.
+    Route::get('/notifications', [NotificationsController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/read-all', [NotificationsController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/account/notifications', [NotificationPreferenceController::class, 'edit'])->name('account.notifications');
     Route::put('/account/notifications', [NotificationPreferenceController::class, 'update'])->name('account.notifications.update');
     Route::get('/account/privacy', [PrivacyController::class, 'show'])->name('account.privacy');

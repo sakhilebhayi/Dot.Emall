@@ -28,6 +28,7 @@ class EssentialCronTest extends TestCase
         'emall:search-reindex' => 'search index only',
         'emall:recommendations-rebuild' => 'product_relations only',
         'emall:discovery-prune' => 'retention deletes only',
+        'emall:notifications:prune' => 'EA-4: removes read notices past their keep period; sends nothing',
         'emall:publish-metrics' => 'a signed HTTP snapshot to Dot.Analytics, no email or notification',
     ];
 
