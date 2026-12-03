@@ -406,11 +406,12 @@ class GuestCheckoutTest extends TestCase
         $payment = app(PaymentService::class)->startPayment($order->fresh());
 
         $token = app(GuestOrderAccess::class)->tokenFor($order);
-        $this->assertSame(route('guest.orders.payment.callback', ['order' => $order->id, 'token' => $token]), $callback);
+        $this->assertStringStartsWith(route('guest.orders.payment.return', ['order' => $order->id]), $callback);
+        $this->assertStringNotContainsString($token, $callback, 'the long-lived order token does not go to the gateway');
 
         $this->fakeHttp(['api.paystack.co/transaction/verify/*' => $this->verifyResponse($payment->reference, $payment->amount_cents)]);
 
-        $this->getJson($callback.'?reference='.$payment->reference)->assertOk()->assertJsonPath('good', true)->assertJsonPath('payment_status', 'paid');
+        $this->getJson($callback.'&reference='.$payment->reference)->assertOk()->assertJsonPath('good', true)->assertJsonPath('payment_status', 'paid');
         $this->assertSame(PaymentStatus::Paid, $order->fresh()->payment_status);
     }
 

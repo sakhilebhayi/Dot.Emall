@@ -63,7 +63,7 @@ class CommerceNotification extends EmallNotification
 
         return match ($this->kind) {
             'order_placed' => ["We have your order {$ref}", $order?->isAwaitingPayment()
-                ? "Thanks. Order {$ref} is saved and waiting for payment. Stock is held for you for a short while; if it is not paid it is released and the order is cancelled."
+                ? "Thanks. Order {$ref} is saved and waiting for payment. Stock is held for you for ".(int) config('emall.checkout.stock_hold_minutes', 30).' minutes; if it is not paid by then it is released and the order is cancelled.'
                 : "Thanks. Order {$ref} has been placed.", 'View your order'],
             'order_link' => ["Your link to order {$ref}", "You asked for the link to order {$ref} again. The button opens the order without an account. Anyone who has this e-mail can use it, so keep it private. If you did not ask, you can ignore this message.", 'View your order'],
             'order_paid' => ["Payment received for {$ref}", "We received your payment of {$money((int) ($this->data['amount_cents'] ?? $order?->totalCents() ?? 0))} for order {$ref}. The seller can now pack it.", 'View your order'],

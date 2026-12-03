@@ -284,8 +284,12 @@ class CheckoutService
                 $lines->push(['variant' => $variant, 'product' => $product, 'quantity' => $row['quantity']]);
             }
 
-            if ($buyer !== null) {
-                $this->guardSelfDealing($buyer, $lines);
+            // EA-8 S-1: a guest checkout is not a way round the guard. The address is matched to any account that holds it,
+            // because the order is handed to that account the moment it signs in (GuestOrders::attachTo).
+            $speaker = $buyer ?? ($guestEmail !== null ? User::query()->whereRaw('lower(email) = ?', [$guestEmail])->first() : null);
+
+            if ($speaker !== null) {
+                $this->guardSelfDealing($speaker, $lines);
             }
 
             $this->guardUnpaidCap($buyer, $guestEmail);

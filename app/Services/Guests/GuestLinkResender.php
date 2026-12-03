@@ -32,7 +32,8 @@ class GuestLinkResender
 
         $orders = Order::query()
             ->whereNull('user_id')
-            ->whereRaw('LOWER(guest_email) = ?', [$email])
+            // guest_email is stored lower-case (CheckoutService::placeAsGuest), so an exact match lets orders_guest_email_index serve it (EA-8 E-7).
+            ->where('guest_email', $email)
             ->orderByDesc('id')
             ->limit(self::MAX_ORDERS)
             ->get();

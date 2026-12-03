@@ -80,6 +80,15 @@ abstract class EmallNotification extends Notification implements ShouldQueueAfte
             $mail->line($footnote);
         }
 
+        // EA-8 E-4: mail a person opted into (alerts, digests) says how to stop it, in the message and in the header mail programs read.
+        if ($this->category !== NotificationPreferences::TRANSACTIONAL && ! $notifiable instanceof AnonymousNotifiable) {
+            $manage = route('account.notifications');
+            $mail->line('You get this e-mail because you asked for it. Change or stop it any time: '.$manage);
+            $mail->withSymfonyMessage(function ($message) use ($manage) {
+                $message->getHeaders()->addTextHeader('List-Unsubscribe', '<'.$manage.'>');
+            });
+        }
+
         if ($notifiable instanceof AnonymousNotifiable) {
             $mail->line('This link opens your order without an account. Anyone who has this e-mail can use it, so keep it private.');
         }
@@ -91,6 +100,12 @@ abstract class EmallNotification extends Notification implements ShouldQueueAfte
     public static function plain(string $text): string
     {
         return (string) preg_replace('/([\\\\`*_{}\[\]()#+\-.!|~])/', '\\\\$1', $text);
+    }
+
+    /** The reverse of plain(), for the plain-text part of the e-mail (EA-8 E-1): the words as written, without the Markdown backslashes. */
+    public static function unescapeMarkdown(string $text): string
+    {
+        return (string) preg_replace('/\\\\([\\\\`*_{}\[\]()#+\-.!|~])/', '\\1', $text);
     }
 
     /** One closing sentence for the e-mail only (why the person is getting it). */

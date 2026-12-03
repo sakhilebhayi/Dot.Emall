@@ -60,7 +60,8 @@ class EcosystemAuthController extends Controller
             : parse_url((string) $request->headers->get('Referer', ''), PHP_URL_HOST);
 
         if (! is_string($host) || $host === '') {
-            return in_array($request->headers->get('Sec-Fetch-Site'), ['same-origin', 'same-site'], true);
+            // EA-8 S-4: 'same-site' would also admit a sibling subdomain; only this origin's own form posts count when no Origin or Referer came.
+            return $request->headers->get('Sec-Fetch-Site') === 'same-origin';
         }
 
         $infodot = self::infoDotHost();

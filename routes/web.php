@@ -195,6 +195,11 @@ Route::get('/guest/orders/{order}/{token}/payment', [GuestOrderAccessController:
     ->middleware('throttle:guest-order')
     ->where('token', '[A-Za-z0-9_\\-]{20,128}')
     ->name('guest.orders.payment.callback');
+// EA-8 S-3: where Paystack sends a guest back. The long-lived order token no longer travels to the gateway: this address is signed for the order
+// and expires. (The tokened route above stays for payment pages opened before this change.)
+Route::get('/guest/orders/{order}/payment-return', [GuestOrderAccessController::class, 'signedPaymentReturn'])
+    ->middleware('throttle:guest-order')
+    ->name('guest.orders.payment.return');
 // --- end data-a ---
 
 // --- w5 ---

@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\Review;
+use App\Models\Store;
 use App\Notifications\NewReviewNotification;
+use App\Services\Community\StoreMembers;
 use App\Services\ReviewService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
 
 /**
  * Product reviews. Verified purchase only (ReviewPolicy / ReviewService): a
@@ -31,8 +34,10 @@ class ReviewController extends Controller
 
         // A review held for the operator is not announced to the seller until it is released.
         if ($review->status === Review::PUBLISHED) {
-            $product->loadMissing('store.owner');
-            $product->store->owner?->notify(new NewReviewNotification($review));
+            $product->loadMissing('store');
+            /** @var Store $store */
+            $store = $product->store;
+            Notification::send(app(StoreMembers::class)->people($store), new NewReviewNotification($review));
         }
 
         return redirect()->route('products.show', $product)->with('status', $review->status === Review::PUBLISHED ? 'Review posted.' : 'Thanks. Your review is waiting for a quick check before it appears.');

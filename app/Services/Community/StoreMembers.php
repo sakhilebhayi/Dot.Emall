@@ -34,12 +34,23 @@ class StoreMembers
      */
     public function people(Store $store): Collection
     {
+        return $this->peopleOf((int) $store->owner_id);
+    }
+
+    /**
+     * The same, from the owner's id (an order line only keeps the seller's id). EA-8 E-2: a notice for "the seller" goes to
+     * everyone who can act for the store, not only the one account that opened it.
+     *
+     * @return Collection<int, User>
+     */
+    public function peopleOf(int $ownerId): Collection
+    {
         $teamUserIds = DB::table('team_user')
             ->join('teams', 'teams.id', '=', 'team_user.team_id')
-            ->where('teams.user_id', $store->owner_id)
+            ->where('teams.user_id', $ownerId)
             ->pluck('team_user.user_id');
 
-        return User::query()->whereIn('id', $teamUserIds->push($store->owner_id)->unique()->all())->get();
+        return User::query()->whereIn('id', $teamUserIds->push($ownerId)->unique()->all())->get();
     }
 
     public function isOperator(User $user): bool

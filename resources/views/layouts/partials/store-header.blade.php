@@ -13,7 +13,7 @@
     $account = \App\Support\HeaderNav::account($viewer);
 @endphp
 <div class="ds-awning" aria-hidden="true"></div>
-<x-dot.header class="ds-header" brand-href="{{ url('/') }}" brand-label="Dot.Emall, home" :nav="$nav" :account="$account" :guest="$user ? null : \App\Support\HeaderNav::guest()"
+<x-dot.header class="ds-header" brand-href="{{ url('/') }}" brand-label="Dot Emall, home" :nav="$nav" :account="$account" :guest="$user ? null : \App\Support\HeaderNav::guest()"
     nav-label="Shop" menu-label="Open menu" drawer-title="Menu" search-label="Search the shop">
     <x-slot:brand>@include('layouts.partials.brand')</x-slot:brand>
     <x-slot:search>

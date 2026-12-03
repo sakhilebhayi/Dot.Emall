@@ -11,6 +11,7 @@ use App\Notifications\BackInStockNotification;
 use App\Notifications\PriceDropNotification;
 use App\Notifications\SavedSearchDigestNotification;
 use App\Services\Notifications\NotificationPreferences;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -114,7 +115,9 @@ class AlertEvaluator
     {
         $sent = 0;
 
-        SavedSearch::query()->whereIn('notify_frequency', ['daily', 'weekly'])->with('user')->orderBy('id')->chunkById(100, function ($searches) use (&$sent) {
+        $stamp = $this->catalogueStamp();
+
+        SavedSearch::query()->whereIn('notify_frequency', ['daily', 'weekly'])->with('user')->orderBy('id')->chunkById(100, function ($searches) use (&$sent, $stamp) {
             foreach ($searches as $saved) {
                 $every = $saved->notify_frequency === 'daily' ? 23 : 24 * 7 - 1;
 
@@ -122,9 +125,21 @@ class AlertEvaluator
                     continue;
                 }
 
+                // EA-8 P-3: a search that found nothing new is not run again until the catalogue has changed (a listing was added,
+                // edited or sold out). Without this every saved search re-ran its full query every 15 minutes whatever had happened.
+                $checkedKey = 'discovery.digest.checked.'.$saved->id;
+
+                if ($stamp !== null && $this->remembered($checkedKey) === $stamp) {
+                    continue;
+                }
+
                 $new = $this->searches->newMatches($saved);
 
                 if ($new === [] || $saved->user === null) {
+                    if ($stamp !== null) {
+                        $this->remember($checkedKey, $stamp);
+                    }
+
                     continue;
                 }
 
@@ -147,6 +162,37 @@ class AlertEvaluator
         });
 
         return $sent;
+    }
+
+    /** Changes whenever a listing changes (the search's own answer can only change then). */
+    private function catalogueStamp(): ?string
+    {
+        try {
+            // Stock is moved with plain increments that do not touch updated_at, so the stock total is part of the stamp.
+            $row = Product::query()->toBase()->selectRaw('max(updated_at) as m, count(*) as c, coalesce(sum(stock), 0) as s')->first();
+
+            return $row->m.'|'.$row->c.'|'.$row->s;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function remembered(string $key): ?string
+    {
+        try {
+            return Cache::get($key);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function remember(string $key, string $stamp): void
+    {
+        try {
+            Cache::put($key, $stamp, now()->addDays(8));
+        } catch (\Throwable) {
+            // The cache is an optimisation here; without it the search simply runs again.
+        }
     }
 
     /** The person has at least one channel open for alerts (in the app by default; e-mail only when they asked for it). */

@@ -23,6 +23,8 @@ class GuestOrders
                 ->whereNull('user_id')
                 // guest_email is always stored lower-case (CheckoutService::placeAsGuest), so this is an exact match the index serves.
                 ->where('guest_email', mb_strtolower($user->email))
+                // EA-8 S-1: an order that buys from a store this account speaks for is never handed to it (self-dealing).
+                ->whereDoesntHave('items', fn ($q) => $q->where('seller_id', $user->id))
                 ->lockForUpdate()
                 ->pluck('id');
 

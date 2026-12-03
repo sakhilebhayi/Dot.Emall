@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Operator\ReconcileRuns;
+use App\Support\OperatorAlert;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -37,7 +38,7 @@ class Reconcile extends Command
             $result['mismatches'],
         ));
 
-        Log::critical('emall:reconcile found mismatches.', ['count' => $run->mismatch_count, 'checks' => array_values(array_unique(array_column($result['mismatches'], 'check')))]);
+        OperatorAlert::raise('emall:reconcile found mismatches', $run->mismatch_count.' mismatch(es) in: '.implode(', ', array_values(array_unique(array_column($result['mismatches'], 'check')))).'. Run php artisan emall:reconcile on the host for the list.');
 
         return self::FAILURE;
     }

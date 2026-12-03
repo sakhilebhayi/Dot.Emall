@@ -113,7 +113,7 @@
                                             <input type="radio" name="shipping_methods[{{ $storeId }}]" value="{{ $o->methodId }}" @checked($g['selected'] && $g['selected']->methodId === $o->methodId)>
                                             <span class="ds-choice__text">
                                                 <span class="ds-choice__label">{{ $o->name }}<span class="co-option__price">{{ $o->priceCents === 0 ? 'Free' : Shop::money($o->priceCents) }}</span></span>
-                                                <span class="ds-choice__hint">{{ $o->estimateLabel }}</span>
+                                                <span class="ds-choice__hint">{{ \Illuminate\Support\Str::before($o->estimateLabel, ' (an estimate') }}</span>
                                                 @if ($o->isCollection() && $o->collectionAddress)<span class="ds-choice__hint">Collect from {{ $o->collectionAddress }}</span>@endif
                                                 @if ($o->instructions)<span class="ds-choice__hint">{{ $o->instructions }}</span>@endif
                                             </span>
@@ -155,7 +155,7 @@
                             @endforeach
                             <dl class="co-parcel__sum">
                                 <div><dt>Delivery, {{ $g['selected']?->name }}</dt><dd>{{ $g['delivery_cents'] === 0 ? 'Free' : Shop::money($g['delivery_cents']) }}</dd></div>
-                                @if ($g['selected'])<div><dt class="ds-muted">Arrival</dt><dd class="ds-muted">{{ $g['selected']->estimateLabel }}</dd></div>@endif
+                                @if ($g['selected'])<div><dt class="ds-muted">Arrival</dt><dd class="ds-muted">{{ \Illuminate\Support\Str::before($g['selected']->estimateLabel, ' (an estimate') }}</dd></div>@endif
                             </dl>
                         </div>
                     @endforeach

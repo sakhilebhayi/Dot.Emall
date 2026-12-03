@@ -9,6 +9,7 @@ use App\Models\ReturnRequest;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Notifications\CommerceNotification;
+use App\Services\Community\StoreMembers;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -141,10 +142,10 @@ class OrderNotifier
     private function toSeller(?int $sellerId, string $kind, int $orderId, array $data = []): void
     {
         $this->safely(function () use ($sellerId, $kind, $orderId, $data) {
-            $seller = $sellerId !== null ? User::query()->find($sellerId) : null;
+            $people = $sellerId !== null ? app(StoreMembers::class)->peopleOf($sellerId) : collect();
 
-            if ($seller !== null) {
-                Notification::send($seller, new CommerceNotification($kind, $orderId, $data));
+            if ($people->isNotEmpty()) {
+                Notification::send($people, new CommerceNotification($kind, $orderId, $data));
             }
         }, $kind);
     }

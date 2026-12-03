@@ -112,9 +112,9 @@ Signed-in pages render inside `resources/views/layouts/app.blade.php`. From 860p
 | Layer | Technology |
 |---|---|
 | Framework | Laravel 13 |
-| Language | PHP 8.4 |
+| Language | PHP 8.3 or newer (`composer.json` allows `^8.3`; CI runs 8.4) |
 | Frontend | Livewire 3 · Alpine.js 3 · Tailwind CSS |
-| Database | PostgreSQL 16 (shared `infodot` database across the ecosystem) |
+| Database | SQLite in production (WAL mode); PostgreSQL 16 is the second engine the test suite runs against |
 | Realtime | Laravel Reverb (configured; not used by any commerce flow yet) |
 | Auth | Laravel Jetstream + Sanctum, team-based accounts (Dot ecosystem SSO) |
 | AI | Anthropic Claude (`ANTHROPIC_API_KEY`, `claude-sonnet-4-6`) — config only, not called by any marketplace logic yet |

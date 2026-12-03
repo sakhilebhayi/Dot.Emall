@@ -31,7 +31,7 @@
 
 /* Checkbox, radio, toggle: native controls, restyled, with the whole row as the target. */
 .ds-choice { display: flex; gap: var(--s-3); align-items: flex-start; min-height: var(--tap); padding-block: var(--s-2); cursor: pointer; }
-.ds-choice input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0.125rem 0 0; accent-color: var(--brand); cursor: pointer; }
+.ds-choice input { flex: none; width: 1.5rem; height: 1.5rem; margin: 0.125rem 0 0; accent-color: var(--brand); cursor: pointer; }
 .ds-choice__text { display: grid; gap: 2px; }
 .ds-choice__label { font-weight: 550; line-height: 1.35; }
 .ds-choice__hint { font-size: var(--text-sm); color: var(--ink-3); }

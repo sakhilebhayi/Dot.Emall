@@ -144,5 +144,18 @@ return [
     // EA-4 (E-05): how long a notice is kept after it has been read. Unread notices are never removed.
     'notifications' => [
         'keep_read_days' => (int) env('EMALL_NOTIFICATIONS_KEEP_READ_DAYS', 90),
+        // EA-8 E-6: an unread notice is removed after this long (never fewer than keep_read_days).
+        'keep_unread_days' => (int) env('EMALL_NOTIFICATIONS_KEEP_UNREAD_DAYS', 365),
+    ],
+
+    // EA-8 O-2: where critical events are e-mailed (reconcile mismatches, a notice that failed every retry). Empty = log only.
+    'alerts' => [
+        'email' => env('EMALL_ALERT_EMAIL'),
+    ],
+
+    // EA-8 S-2 (POPIA): how long a finished guest order keeps its e-mail address and phone. 0 = forever (the owner has not set a period yet);
+    // `php artisan emall:guest-data redact` applies it. Erasure on request does not wait for this.
+    'privacy' => [
+        'guest_contact_days' => (int) env('EMALL_GUEST_CONTACT_DAYS', 0),
     ],
 ];

@@ -21,5 +21,12 @@ return [
     | password-reset link in the email and the callback Paystack sends the buyer back to. List every alias the app is
     | really reached on, for example "emall.infodot.co.za,emall.infodot.app".
     */
+    /*
+    | Comma separated addresses (or CIDR ranges) of reverse proxies this app sits behind (TRUSTED_PROXIES), so the visitor's own address
+    | is read from X-Forwarded-For. Empty means none: a header is never believed from anyone. EA-8 S-9: without this, if a proxy is ever put
+    | in front, every per-IP limit and checkout cap would count the proxy as one visitor; with "*" a forged header would let anyone pick their own.
+    */
+    'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
+
     'trusted_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_HOSTS', ''))))),
 ];
