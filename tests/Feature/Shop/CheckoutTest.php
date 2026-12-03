@@ -78,7 +78,7 @@ class CheckoutTest extends TestCase
             $callback = $r->data()['callback_url'] ?? '';
 
             return str_contains($r->url(), 'transaction/initialize') && $r['amount'] === 46000
-                && str_contains($callback, '/guest/orders/'.$order->id.'/') && str_ends_with($callback, '/payment') && $r['email'] === 'guest.shopper@example.test';
+                && str_contains($callback, '/guest/orders/'.$order->id.'/payment-return') && str_contains($callback, 'signature=') && $r['email'] === 'guest.shopper@example.test';
         });
     }
 

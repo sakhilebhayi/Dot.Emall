@@ -2,8 +2,12 @@
 
 namespace App\Providers;
 
+use App\Support\OperatorAlert;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -15,6 +19,17 @@ class EmallServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        // EA-8 E-5: a notice that fails every retry (a guest's order link most of all) is an alert, not only a row in failed_jobs.
+        Event::listen(JobFailed::class, function (JobFailed $event) {
+            if (str_contains($event->job->resolveName(), 'SendQueuedNotifications')) {
+                OperatorAlert::raise('A notice failed every retry', 'Queue job '.$event->job->getJobId().' on "'.$event->job->getQueue().'" gave up: '.class_basename($event->exception).'. See failed_jobs on the host.');
+            }
+        });
+
+        if (($proxies = config('security.trusted_proxies', [])) !== []) {
+            TrustProxies::at($proxies);
+        }
+
         // Following a guest order link: per IP and, so one address cannot hammer a single order id, per order too.
         // (The throttle runs before route-model binding, so {order} is still the raw id here.)
         RateLimiter::for('guest-order', function (Request $request) {

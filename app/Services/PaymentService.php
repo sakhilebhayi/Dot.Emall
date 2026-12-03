@@ -9,7 +9,6 @@ use App\Events\OrderPaid;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
-use App\Services\Guests\GuestOrderAccess;
 use App\Services\Ledger\LedgerService;
 use App\Services\Notifications\OrderNotifier;
 use App\Services\Paystack\PaymentGatewayException;
@@ -20,6 +19,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -207,8 +207,9 @@ class PaymentService
      */
     private function callbackUrl(Order $order): string
     {
-        if ($order->isGuest() && ($token = app(GuestOrderAccess::class)->tokenFor($order)) !== null) {
-            return route('guest.orders.payment.callback', ['order' => $order->id, 'token' => $token]);
+        if ($order->isGuest()) {
+            // EA-8 S-3: signed and expiring, so the gateway (and anything that logs its redirects) never holds the order's own access token.
+            return URL::temporarySignedRoute('guest.orders.payment.return', now()->addHours(6), ['order' => $order->id]);
         }
 
         return route('orders.payment.callback', $order);

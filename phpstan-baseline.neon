@@ -127,12 +127,6 @@ parameters:
 			path: app/Http/Controllers/OrderItemCancellationController.php
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:notify\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Http/Controllers/OrderItemCancellationController.php
-
-		-
 			message: '#^Parameter \#1 \$order of method App\\Services\\Notifications\\OrderNotifier\:\:buyer\(\) expects App\\Models\\Order, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -179,12 +173,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/Http/Controllers/ReturnPhotoController.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$owner\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/ReviewController.php
 
 		-
 			message: '#^Parameter \#2 \$store of method App\\Services\\Community\\StoreMembers\:\:canSpeakFor\(\) expects App\\Models\\Store, Illuminate\\Database\\Eloquent\\Model given\.$#'
@@ -1031,12 +1019,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Services/Community/ModerationQueue.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$owner\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/Community/ProductQuestions.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$store\.$#'

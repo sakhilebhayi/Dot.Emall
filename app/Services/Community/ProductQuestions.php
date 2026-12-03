@@ -5,11 +5,13 @@ namespace App\Services\Community;
 use App\Models\Product;
 use App\Models\ProductAnswer;
 use App\Models\ProductQuestion;
+use App\Models\Store;
 use App\Models\User;
 use App\Notifications\NewQuestionNotification;
 use App\Notifications\QuestionAnsweredNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -67,7 +69,9 @@ class ProductQuestions
         });
 
         if ($question->status === ProductQuestion::PUBLISHED) {
-            $product->store->owner?->notify(new NewQuestionNotification($question, $product));
+            /** @var Store $store */
+            $store = $product->store;
+            Notification::send(app(StoreMembers::class)->people($store), new NewQuestionNotification($question, $product));
         }
 
         return $question;

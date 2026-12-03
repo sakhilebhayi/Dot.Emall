@@ -143,6 +143,7 @@
                         <input type="hidden" name="kind" value="back_in_stock">
                         @if ($forVariant)<input type="hidden" name="variant_id" value="{{ $forVariant }}">@endif
                         <x-ds.button type="submit" variant="quiet" icon="bell">Tell me when it is back</x-ds.button>
+                        <p class="pdp-alert-note">You will see it in the app. <a href="{{ route('account.notifications') }}">Switch on e-mail</a> if you want it there too.</p>
                     </form>
                 @endif
             @elseif ($complete && $canBuy)

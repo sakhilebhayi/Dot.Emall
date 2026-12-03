@@ -6,7 +6,7 @@
   Props: href='/' (the home link), word=true (show the wordmark beside the mark).
 --}}
 @props(['href' => '/', 'word' => true])
-<a href="{{ $href }}" {{ $attributes->class('ds-logo') }} aria-label="Dot.Emall, home">
+<a href="{{ $href }}" {{ $attributes->class('ds-logo') }} aria-label="Dot Emall, home">
     <img class="ds-logo__mark" src="{{ asset('images/emall-mark.png') }}" alt="" width="44" height="44">
     @if ($word)
         <span class="ds-logo__word" aria-hidden="true"><span class="ds-logo__dot">dot</span><span class="ds-logo__stop"></span><span class="ds-logo__emall">emall</span></span>

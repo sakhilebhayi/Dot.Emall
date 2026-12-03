@@ -29,7 +29,7 @@ class MetricsController extends Controller
 
         foreach ($metrics->csvRows($period) as $row) {
             // A cell that starts with = + - @ is read by a spreadsheet as a formula: our definitions never do, but the rule costs nothing.
-            fputcsv($handle, array_map(fn ($c) => is_string($c) && preg_match('/^[=+\-@]/', $c) ? "'".$c : $c, $row));
+            fputcsv($handle, array_map(fn ($c) => is_string($c) && preg_match('/^[=+\-@\t\r]/', $c) ? "'".$c : $c, $row));
         }
 
         rewind($handle);

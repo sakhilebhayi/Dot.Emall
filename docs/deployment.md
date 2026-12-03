@@ -41,7 +41,7 @@ Merge order: the CI PR (#5) first, then the deploy-pipeline PR. If the deploy PR
    | `INFODOT_REDEEM_URL`, `INFODOT_PLATFORM_KEY=emall`, `INFODOT_SERVICE_SECRET`, `INFODOT_REDEEM_TIMEOUT`, `INFODOT_PROVISION_USERS` | Sign-in through InfoDot. Present in `.env.example` once the open sign-in PR (#4) is merged; see item 8. |
    | `DKP_KEY_ID`, `DKP_SIGNING_KEY_PATH` | Optional. Signing key for the Dot Knowledge Pack (`platform.dkp.json`); leave blank to skip signing. The key file must live outside every web root. |
 
-   The open storefront stack (#6, #7, #8) adds no new environment variables. One host step it does need: seller listing photos are stored on the `public` disk, so `php artisan storage:link` must have been run once on the host (its README says so), and the docroot needs a `storage` symlink to `<appdir>/public/storage` like the other public links. **This pipeline does not run `storage:link`** (it changes nothing under `public/` apart from `build/`). Add it to the first-install steps when that stack lands.
+   The open storefront stack (#6, #7, #8) adds no new environment variables. One host step it does need: seller listing photos are stored on the `public` disk, so `php artisan storage:link` must have been run once on the host (its README says so), and the docroot needs a `storage` symlink to `<appdir>/public/storage` like the other public links. **This pipeline does not run `storage:link`** (it changes nothing under `public/` apart from `build/`): run it once by hand on a new host, and check that listing photos open.
 7. **Repository secrets** (Settings, Secrets and variables, Actions, on `sakhilebhayi/Dot.Emall`; never printed by the workflows):
 
    | Secret | Value |
@@ -79,11 +79,11 @@ The lines are chosen from the code that was just deployed, not hard-coded:
 - `queue:work --stop-when-empty --tries=3 --timeout=90 --max-time=50` is installed when `app/` contains `ShouldQueue`, `->queue(` or `Queue::push/later`, and the host `.env` does not say `QUEUE_CONNECTION=sync`. It is cron-driven, not a daemon (shared cPanel cannot keep one running): each minute's worker drains the queue and exits, and never lives past about 50 seconds, so new code is picked up within a minute.
 - If neither is needed the crontab is not written. If a later release removes the last task, the next deploy removes this app's lines.
 
-For this release:
+For this release (EA-8 corrected this section, which still said "no cron lines at all"):
 
-- **No cron lines at all.** `routes/console.php` schedules nothing and nothing in `app/` is queued: seller and buyer notifications use the `database` channel and run inside the request. The cron step detects this, prints it, and does not touch the crontab.
-
-The open storefront stack adds no scheduled command and no queued job, so the answer stays "no lines".
+- `routes/console.php` schedules the unpaid-order expiry, the metrics snapshot, the ledger release, return escalation, the refund re-check, alert evaluation, thumbnails and the notice prune, and every notice (in-app and e-mail) is queued, so the deploy installs the **scheduler** line and the **queue worker** line.
+- Under the essential-only cron order (`config/dot_cron.php`, `DOT_CRON_ESSENTIAL_ONLY`, on by default) only what sends mail or settles money keeps running: `queue:work`, the heartbeat, `orders:expire-unpaid`, `emall:release-ledger`, `emall:escalate-returns`, `emall:alerts-evaluate` and `emall:refunds-recheck`. `php artisan dot:cron-status` lists what is on and what is paused. **Paused: `emall:reconcile`, the metrics snapshot, search reindex, recommendations, discovery prune, the notice prune, thumbnails, and the nightly database snapshot.** Turn at least the reconcile and the database snapshot back on (`DOT_CRON_ESSENTIAL_ONLY=false`) before taking real orders: that is an owner decision (see `docs/programme/EA_FINAL_REPORT.md`).
+- Critical events (a reconcile mismatch, a notice that failed every retry) are e-mailed to `EMALL_ALERT_EMAIL` when it is set, and always logged.
 
 Each line is `* * * * * cd <app> && <absolute php> artisan ... > storage/logs/cron-*.log 2>&1 # dot-emall`, so the last output of each is in `storage/logs/cron-scheduler.log` and `storage/logs/cron-queue.log`. Every deploy log ends this step with `== crontab: N line(s) for # dot-emall installed, M other line(s) preserved`; **M must never shrink** between runs unless someone removed a line by hand.
 

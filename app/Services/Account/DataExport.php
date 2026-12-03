@@ -5,12 +5,18 @@ namespace App\Services\Account;
 use App\Models\Address;
 use App\Models\NotificationPreference;
 use App\Models\Order;
+use App\Models\OrderMessage;
 use App\Models\ProductAlert;
+use App\Models\ProductAnswer;
+use App\Models\ProductQuestion;
 use App\Models\ReturnRequest;
+use App\Models\Review;
 use App\Models\SavedSearch;
 use App\Models\User;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
+use App\Support\Actor;
+use Illuminate\Support\Facades\DB;
 
 /**
  * "Download my data" (POPIA): what Dot.Emall holds about one person, as plain JSON they can keep. Only that person's own rows:
@@ -42,7 +48,20 @@ class DataExport
             'wishlist' => WishlistItem::query()->whereIn('wishlist_id', Wishlist::query()->where('user_id', $user->id)->select('id'))->with('product:id,name')->get()->map(fn ($w) => ['product' => $w->product?->name, 'note' => $w->note, 'saved_at' => optional($w->created_at)->toIso8601String()])->all(),
             'saved_searches' => SavedSearch::query()->where('user_id', $user->id)->get(['name', 'query', 'filters', 'notify_frequency'])->toArray(),
             'alerts' => ProductAlert::query()->where('user_id', $user->id)->with('product:id,name')->get()->map(fn ($a) => ['product' => $a->product?->name, 'kind' => $a->kind, 'active' => (bool) $a->active])->all(),
+            // EA-8 S-2: what they wrote and sent was left out of the first version of this file.
+            'reviews' => Review::query()->where('user_id', $user->id)->with(['product:id,name', 'photos'])->orderBy('id')->get()->map(fn (Review $r) => ['product' => data_get($r, 'product.name'), 'rating' => $r->rating, 'body' => $r->body, 'status' => $r->status, 'photos' => $r->photos->count(), 'written_at' => optional($r->created_at)->toIso8601String()])->all(),
+            'questions' => ProductQuestion::query()->where('user_id', $user->id)->with('product:id,name')->orderBy('id')->get()->map(fn (ProductQuestion $q) => ['product' => data_get($q, 'product.name'), 'body' => $q->body, 'asked_at' => optional($q->created_at)->toIso8601String()])->all(),
+            'answers' => ProductAnswer::query()->where('user_id', $user->id)->orderBy('id')->get()->map(fn (ProductAnswer $a) => ['body' => $a->body, 'answered_at' => optional($a->created_at)->toIso8601String()])->all(),
+            'messages' => OrderMessage::query()->where('sender_id', $user->id)->orderBy('id')->get()->map(fn (OrderMessage $m) => ['order_id' => $m->order_id, 'kind' => $m->kind, 'body' => $m->body, 'sent_at' => optional($m->created_at)->toIso8601String()])->all(),
+            'browsing' => ['products_viewed' => $this->viewed($user), 'note' => 'Pages you looked at and what you searched for are kept under a code, not your name, to power "recently viewed" and recommendations; closing your account removes them.'],
             'notification_choices' => NotificationPreference::query()->where('user_id', $user->id)->get(['category', 'mail', 'in_app'])->toArray(),
         ];
+    }
+
+    private function viewed(User $user): int
+    {
+        $hash = Actor::forUser($user)->hash();
+
+        return $hash === null ? 0 : DB::table('product_views')->where('actor_hash', $hash)->count();
     }
 }

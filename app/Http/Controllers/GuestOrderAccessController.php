@@ -52,6 +52,20 @@ class GuestOrderAccessController extends Controller
     {
         abort_unless($access->verify($order, $token), 404);
 
+        return $this->finishPaymentReturn($request, $order, $access, $payments);
+    }
+
+    /** EA-8 S-3: the same return, proved by a signature that names this order and expires, not by the order's long-lived token. */
+    public function signedPaymentReturn(Request $request, Order $order, GuestOrderAccess $access, PaymentService $payments): RedirectResponse|Response|JsonResponse
+    {
+        // Paystack appends its own reference to the address it was given, so those two are the only parameters outside the signature.
+        abort_unless($order->isGuest() && $request->hasValidSignatureWhileIgnoring(['reference', 'trxref']), 404);
+
+        return $this->finishPaymentReturn($request, $order, $access, $payments);
+    }
+
+    private function finishPaymentReturn(Request $request, Order $order, GuestOrderAccess $access, PaymentService $payments): RedirectResponse|JsonResponse
+    {
         $access->grantSession($order);
 
         $reference = $request->query('reference', $request->query('trxref'));

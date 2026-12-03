@@ -11,9 +11,13 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\ReturnRequest;
+use App\Models\Review;
+use App\Models\ReviewPhoto;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Community\ReviewPhotos;
 use App\Services\Ledger\LedgerService;
+use App\Services\Returns\ReturnPhotos;
 use App\Support\Actor;
 use App\Support\Shop;
 use Illuminate\Support\Collection;
@@ -168,6 +172,18 @@ class AccountEraser
                 DB::table('product_views')->where('actor_hash', $hash)->delete();
                 DB::table('search_queries')->where('actor_hash', $hash)->delete();
             }
+
+            // EA-8 S-2: the photos they uploaded (of a product they reviewed, of a parcel they returned) are personal data that no record needs
+            // once nothing of theirs is open: the files and their rows go; the review text and the return's outcome stay.
+            $reviewPhotos = app(ReviewPhotos::class);
+            Review::query()->where('user_id', $locked->id)->get()->each(function (Review $review) use ($reviewPhotos) {
+                $reviewPhotos->purge($review);
+                ReviewPhoto::query()->where('review_id', $review->id)->delete();
+            });
+            ReturnRequest::query()->where('requester_id', $locked->id)->whereNotNull('photo_paths')->get()->each(function (ReturnRequest $return) {
+                app(ReturnPhotos::class)->discard($return->photo_paths ?? []);
+                $return->forceFill(['photo_paths' => []])->save();
+            });
 
             // A message they sent a seller keeps its text; the name and e-mail beside it go.
             DB::table('order_messages')->where('sender_id', $locked->id)->update(['sender_name' => User::FORMER_NAME, 'sender_email' => self::placeholderEmail($locked)]);

@@ -5,7 +5,7 @@
 --}}
 @php($standalone = $standalone ?? false)
 <div class="ds-awning" aria-hidden="true"></div>
-<x-dot.header class="ds-header" brand-href="{{ url('/') }}" brand-label="Dot.Emall, home" menu-label="Open menu" drawer-title="Menu" search-label="Search the shop"
+<x-dot.header class="ds-header" brand-href="{{ url('/') }}" brand-label="Dot Emall, home" menu-label="Open menu" drawer-title="Menu" search-label="Search the shop"
     :nav="[['label' => 'Back to the shop', 'href' => url('/')]]">
     <x-slot:brand>@include('layouts.partials.brand')</x-slot:brand>
     <x-slot:search>

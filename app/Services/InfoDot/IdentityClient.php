@@ -19,7 +19,12 @@ class IdentityClient
 {
     public function enabled(): bool
     {
-        return filled(config('ecosystem.infodot.secret')) && filled(config('ecosystem.infodot.redeem_url'));
+        if (! filled(config('ecosystem.infodot.secret')) || ! filled(config('ecosystem.infodot.redeem_url'))) {
+            return false;
+        }
+
+        // EA-8 S-9: the bearer secret is sent to this address, so outside local work and tests it must be an https one.
+        return app()->environment(['local', 'testing']) || str_starts_with(strtolower((string) config('ecosystem.infodot.redeem_url')), 'https://');
     }
 
     /**

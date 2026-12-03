@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\OrderItem;
 use App\Notifications\OrderItemStatusUpdatedNotification;
 use App\Notifications\OrderLineCancelledNotification;
+use App\Services\Community\StoreMembers;
 use App\Services\Notifications\OrderNotifier;
 use App\Services\OrderLifecycle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use InvalidArgumentException;
 
 /**
@@ -38,7 +40,7 @@ class OrderItemCancellationController extends Controller
             // Tell the party who did not click. A notice failing (mail down) must not fail the cancellation.
             try {
                 if ($actor->id === $orderItem->order->user_id) {
-                    $orderItem->seller?->notify(new OrderLineCancelledNotification($orderItem));
+                    Notification::send(app(StoreMembers::class)->peopleOf((int) $orderItem->seller_id), new OrderLineCancelledNotification($orderItem));
                 } else {
                     app(OrderNotifier::class)->buyer($orderItem->order)?->notify(new OrderItemStatusUpdatedNotification($orderItem));
                 }

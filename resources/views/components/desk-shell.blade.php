@@ -24,7 +24,7 @@
             $account = \App\Support\HeaderNav::account($viewer, desk: true);
         @endphp
         {{-- R-52: the shared dot-ui header (56px, ONE bar) with a real search of THIS desk. The label ("Seller desk", "Operator area") is the always-visible status; the rail is the desktop navigation, so the bar has no primary items. --}}
-        <x-dot.header class="ds-deskbar" brand-href="{{ url('/') }}" brand-label="Dot.Emall, home" :account="$account" menu-label="Open menu" drawer-title="{{ $label }}" search-label="{{ $isOperator ? 'Search the operator area' : 'Search your store' }}">
+        <x-dot.header class="ds-deskbar" brand-href="{{ url('/') }}" brand-label="Dot Emall, home" :account="$account" menu-label="Open menu" drawer-title="{{ $label }}" search-label="{{ $isOperator ? 'Search the operator area' : 'Search your store' }}">
             <x-slot:brand>@include('layouts.partials.brand', ['word' => false])</x-slot:brand>
             <x-slot:status><span class="dh-status__text ds-deskbar__context"><strong>{{ $label }}</strong>@if ($sub)<span class="ds-deskbar__sub">{{ $sub }}</span>@endif</span></x-slot:status>
             <x-slot:search>

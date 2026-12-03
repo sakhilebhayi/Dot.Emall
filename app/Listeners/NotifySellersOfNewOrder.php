@@ -7,7 +7,9 @@ use App\Events\OrderPlaced;
 use App\Models\Store;
 use App\Models\User;
 use App\Notifications\NewOrderNotification;
+use App\Services\Community\StoreMembers;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 
 /**
  * Tells each seller on a new order, once, that they have something to
@@ -42,7 +44,7 @@ class NotifySellersOfNewOrder
 
             // E-mail is now one of the channels: a mail outage must not turn a placed order into an error page.
             try {
-                $seller->notify(new NewOrderNotification($order, $store));
+                Notification::send(app(StoreMembers::class)->people($store), new NewOrderNotification($order, $store));
             } catch (\Throwable $e) {
                 Log::warning('A new-order notice could not be sent.', ['seller_id' => $sellerId, 'error' => class_basename($e)]);
             }

@@ -72,19 +72,22 @@ class Ea4CommunicationTest extends TestCase
         $this->assertSame(0, $me->unreadNotifications()->count());
     }
 
-    public function test_read_notices_past_the_keep_period_are_pruned_and_unread_ones_never(): void
+    public function test_read_notices_past_the_keep_period_are_pruned_and_unread_ones_only_after_a_year(): void
     {
         $user = User::factory()->create();
         $old = $this->note($user, ['title' => 'old'], now()->subDays(120)->toDateTimeString());
         $recent = $this->note($user, ['title' => 'recent'], now()->subDays(5)->toDateTimeString());
         $unread = $this->note($user, ['title' => 'unread']);
-        $unread->forceFill(['created_at' => now()->subYear()])->save();
+        $unread->forceFill(['created_at' => now()->subDays(200)])->save();
+        $ancient = $this->note($user, ['title' => 'ancient unread']);
+        $ancient->forceFill(['created_at' => now()->subDays(400)])->save();
 
         $this->artisan('emall:notifications:prune')->assertExitCode(0);
 
         $this->assertNull($old->fresh());
         $this->assertNotNull($recent->fresh());
-        $this->assertNotNull($unread->fresh());
+        $this->assertNotNull($unread->fresh(), 'an unread notice under a year old is kept');
+        $this->assertNull($ancient->fresh(), 'EA-8 E-6: one unread for over a year goes');
     }
 
     public function test_the_mail_check_fails_in_production_when_mail_goes_nowhere(): void
