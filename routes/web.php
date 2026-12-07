@@ -64,6 +64,7 @@ use App\Http\Controllers\StoreController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\WishlistController;
 use App\Http\Middleware\EnsureCompanyEntitled;
+use App\Http\Middleware\FollowBusinessContext;
 use App\Models\User;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -146,7 +147,19 @@ Route::middleware([
     Route::post('/orders/{order}/pay', [OrderPaymentController::class, 'pay'])->middleware('throttle:checkout')->name('orders.pay');
     Route::get('/orders/{order}/payment/callback', [OrderPaymentController::class, 'callback'])->name('orders.payment.callback');
     Route::post('/order-items/{orderItem}/cancel', OrderItemCancellationController::class)->name('order-items.cancel');
+});
 
+// The seller's own pages. R-81: this is the same signed-in group as the one above and the one below, in the same order, with one
+// thing more: the person's companies follow InfoDot here (FollowBusinessContext, off unless DOTCONNECT_ENABLED), ahead of the
+// company check. It is only on the seller desk: the buyer's routes above (checkout, paying, the payment callback, orders) and
+// the operators' desk below do not carry it.
+Route::middleware([
+    'auth:sanctum',
+    config('jetstream.auth_session'),
+    'verified',
+    FollowBusinessContext::class,
+    EnsureCompanyEntitled::class,
+])->group(function () {
     Route::get('/sell', [StoreController::class, 'create'])->name('seller.store.create');
     Route::post('/sell', [StoreController::class, 'store'])->name('seller.store.store');
     Route::get('/sell/store/edit', [StoreController::class, 'edit'])->name('seller.store.edit');
@@ -171,7 +184,14 @@ Route::middleware([
     Route::get('/sell/promo-codes', [PromoCodeController::class, 'index'])->name('seller.promo-codes.index');
     Route::post('/sell/promo-codes', [PromoCodeController::class, 'store'])->name('seller.promo-codes.store');
     Route::delete('/sell/promo-codes/{promoCode}', [PromoCodeController::class, 'destroy'])->name('seller.promo-codes.destroy');
+});
 
+Route::middleware([
+    'auth:sanctum',
+    config('jetstream.auth_session'),
+    'verified',
+    EnsureCompanyEntitled::class,
+])->group(function () {
     Route::middleware('operator')->prefix('operator')->name('operator.')->group(function () {
         Route::get('/products', [ProductModerationController::class, 'index'])->name('products.index');
         Route::post('/products/{product}/approve', [ProductModerationController::class, 'approve'])->name('products.approve');
@@ -428,6 +448,8 @@ Route::middleware([
     'auth:sanctum',
     config('jetstream.auth_session'),
     'verified',
+    // R-81: the person's companies follow InfoDot on the seller desk (off unless DOTCONNECT_ENABLED), ahead of the company check.
+    FollowBusinessContext::class,
     EnsureCompanyEntitled::class,
 ])->prefix('sell')->group(function () {
     Route::get('/dashboard', Seller\DashboardController::class)->name('seller.dashboard');

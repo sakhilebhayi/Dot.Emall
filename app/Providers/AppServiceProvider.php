@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Http\Middleware\EnsureCompanyEntitled;
+use App\Http\Middleware\FollowBusinessContext;
 use App\Models\PersonalAccessToken;
 use App\Support\EssentialCron;
 use App\Support\Shop;
@@ -42,7 +43,9 @@ class AppServiceProvider extends ServiceProvider
         }
 
         // R-50: Livewire updates from a page in the signed-in area carry that page's entitlement check with them.
-        Livewire::addPersistentMiddleware([EnsureCompanyEntitled::class]);
+        // R-81: and, ahead of it, the follow of the person's companies. Livewire runs only the persistent middleware the page's own
+        // route carries, in that route's order, so this reaches a component on a seller desk page and nothing on the shop.
+        Livewire::addPersistentMiddleware([FollowBusinessContext::class, EnsureCompanyEntitled::class]);
 
         // A mistyped SHOP_CURRENCY would print wrong prices and ask Paystack
         // for the wrong money, so the app refuses to start instead.
