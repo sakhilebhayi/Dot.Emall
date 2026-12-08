@@ -107,6 +107,14 @@ Route::post('/csp-report', CspReportController::class)
 // signature header is the authentication (see PaystackWebhookController).
 Route::post('/webhooks/paystack', PaystackWebhookController::class)->middleware('throttle:webhooks')->name('webhooks.paystack');
 
+// Old and commonly typed addresses for the legal and help pages (EMALL-01). The legal text used to link to the first
+// three; all of them now send the visitor on for good.
+Route::permanentRedirect('/policy', '/privacy-policy');
+Route::permanentRedirect('/privacy', '/privacy-policy');
+Route::permanentRedirect('/terms', '/terms-of-service');
+Route::permanentRedirect('/contact', '/help/contact');
+Route::permanentRedirect('/support', '/help');
+
 // Cookie Policy — Jetstream's termsAndPrivacyPolicy feature covers terms.show/policy.show
 // natively. There's no Jetstream equivalent for a Cookie Policy, so this one is wired by hand,
 // following the exact same Markdown-source convention.
