@@ -29,5 +29,7 @@ return [
         'emall:escalate-returns',
         'emall:alerts-evaluate',
         'emall:refunds-recheck',
+        // Digital office, O5: tells each company's InfoDot office what waits in its shop (it notifies the seller there).
+        'emall:report-activity',
     ],
 ];
