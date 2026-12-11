@@ -19,6 +19,7 @@ class EssentialCronTest extends TestCase
         'orders:expire-unpaid' => 'UnpaidOrderCancelledNotification to the buyer',
         'emall:release-ledger' => 'LedgerService::releaseDue -> OrderNotifier::ledgerReleased to the seller',
         'emall:escalate-returns' => 'ReturnService::escalateOverdue -> OrderNotifier::returnEscalated (operator queue, buyer, seller)',
+        'emall:report-activity' => 'Digital office O5: parcels to ship and returns to answer go to the InfoDot office, which notifies the seller there',
         'emall:alerts-evaluate' => 'AlertEvaluator: back-in-stock, price-drop and saved-search digest notifications',
         'emall:refunds-recheck' => 'RefundService::recheckPending -> OrderNotifier::refundRecorded to the buyer when Paystack has processed it',
     ];

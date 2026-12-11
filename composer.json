@@ -91,6 +91,11 @@
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
+        "audit": {
+            "ignore": {
+                "PKSA-dy2g-9q4m-kp74": "laravel/mcp 0.9 is development-only (pulled in by laravel/boost, which allows no 1.x); production installs with --no-dev and the app uses no MCP client. Owner approved 2026-12-11 with the Laravel patch plan. Remove when boost allows laravel/mcp 1.2.1."
+            }
+        },
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
