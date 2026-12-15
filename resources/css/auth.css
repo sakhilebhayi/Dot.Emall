@@ -14,8 +14,8 @@
 .ds-err__label { --label-behind: var(--ground); width: min(100%, 30rem); }
 .ds-err__find { display: grid; gap: var(--s-4); align-content: start; max-width: 40rem; }
 .ds-err__find h2 { font-size: var(--text-lg); }
-.ds-err__search { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.ds-err__search .ds-input { flex: 1 1 14rem; }
+/* The search here is the Dot header's search pill (<x-dot.search :page="true">), as wide as the column. */
+.ds-err__find .dsr--page { --dsr-page-w: 100%; }
 @media (min-width: 64rem) { .ds-err { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--s-8); padding-block-start: var(--s-7); } }
 
 /* Sign-in: one ticket, two halves (D-189). The stub half sits beyond a vertical perforation on wide screens, below a horizontal one on phones. */
