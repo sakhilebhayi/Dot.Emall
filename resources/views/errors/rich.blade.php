@@ -37,11 +37,7 @@
 
         <div class="ds-err__find">
             <h2>Look for it</h2>
-            <form role="search" method="get" action="{{ $searchUrl }}" class="ds-err__search">
-                <label class="ds-visually-hidden" for="err-q">Search products, brands and stores</label>
-                <input class="ds-input" id="err-q" type="search" name="q" placeholder="Search products, brands and stores" autocomplete="off" enterkeyhint="search">
-                <x-ds.button type="submit" icon="search">Search</x-ds.button>
-            </form>
+            <x-dot.search :page="true" id="err-q" name="q" :action="$searchUrl" label="Search products, brands and stores" placeholder="Search products, brands and stores" autocomplete="off" enterkeyhint="search" />
             @if (count($cats))
                 <h2>Or start from a category</h2>
                 <ul class="ds-catlist">
