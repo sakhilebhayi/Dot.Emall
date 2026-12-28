@@ -4,7 +4,7 @@ namespace App\Services\Addresses;
 
 use App\Models\Address;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -25,7 +25,7 @@ class AddressBook
     {
         $data = $this->validated($input);
 
-        return DB::transaction(function () use ($user, $data) {
+        return TakeTurns::again(function () use ($user, $data) {
             User::query()->lockForUpdate()->findOrFail($user->id);
 
             if (Address::query()->where('user_id', $user->id)->count() >= self::MAX_ADDRESSES) {
@@ -54,17 +54,19 @@ class AddressBook
     {
         $data = $this->validated($input);
 
-        return DB::transaction(function () use ($address, $data) {
+        return TakeTurns::again(function () use ($address, $data) {
+            $this->hold($address);
             $address->fill($data)->save();
             $this->clearOtherDefaults($address);
 
             return $address->refresh();
-        });
+        }, $address);
     }
 
     public function delete(Address $address): void
     {
-        DB::transaction(function () use ($address) {
+        TakeTurns::again(function () use ($address) {
+            $this->hold($address);
             $wasDefault = $address->is_default_shipping;
             $userId = $address->user_id;
             $address->delete();
@@ -73,17 +75,18 @@ class AddressBook
             if ($wasDefault) {
                 Address::query()->where('user_id', $userId)->orderByDesc('id')->limit(1)->update(['is_default_shipping' => true]);
             }
-        });
+        }, $address);
     }
 
     public function setDefault(Address $address, string $kind = 'shipping'): Address
     {
         $column = $kind === 'billing' ? 'is_default_billing' : 'is_default_shipping';
 
-        DB::transaction(function () use ($address, $column) {
+        TakeTurns::again(function () use ($address, $column) {
+            $this->hold($address);
             Address::query()->where('user_id', $address->user_id)->where('id', '!=', $address->id)->update([$column => false]);
             $address->forceFill([$column => true])->save();
-        });
+        }, $address);
 
         return $address->refresh();
     }
@@ -115,5 +118,11 @@ class AddressBook
                 Address::query()->where('user_id', $address->user_id)->where('id', '!=', $address->id)->where($column, true)->update([$column => false]);
             }
         }
+    }
+
+    /** One change to a person's addresses at a time, so exactly one of them stays the default. */
+    private function hold(Address $address): void
+    {
+        User::query()->lockForUpdate()->find($address->user_id);
     }
 }

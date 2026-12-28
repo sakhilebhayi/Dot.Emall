@@ -14,6 +14,7 @@ use App\Services\Notifications\OrderNotifier;
 use App\Services\Paystack\PaymentGatewayException;
 use App\Services\Paystack\PaystackClient;
 use App\Services\Paystack\PaystackConfig;
+use App\Support\TakeTurns;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
@@ -182,7 +183,7 @@ class PaymentService
             metadata: ['order_id' => $order->id, 'order_reference' => $order->reference()],
         );
 
-        return DB::transaction(function () use ($order, $cents, $currency, $reference, $transaction) {
+        return TakeTurns::again(function () use ($order, $cents, $currency, $reference, $transaction) {
             $payment = Payment::create([
                 'order_id' => $order->id,
                 'provider' => 'paystack',
@@ -222,7 +223,7 @@ class PaymentService
      */
     private function settleFreeOrder(Order $order): Payment
     {
-        return DB::transaction(function () use ($order) {
+        return TakeTurns::again(function () use ($order) {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             $payment = Payment::create([
@@ -311,7 +312,7 @@ class PaymentService
     public function recordSuccessfulCharge(string $reference, int $amountCents, string $currency, string $transactionId, array $summary, string $source): string
     {
         try {
-            $outcome = DB::transaction(fn () => $this->applyCharge($reference, $amountCents, strtoupper($currency), $transactionId, $summary, $source));
+            $outcome = TakeTurns::again(fn () => $this->applyCharge($reference, $amountCents, strtoupper($currency), $transactionId, $summary, $source));
         } catch (UniqueConstraintViolationException) {
             // Another request claimed this Paystack transaction id first.
             $payment = Payment::query()->where('reference', $reference)->first();
@@ -340,6 +341,9 @@ class PaymentService
 
     private function applyCharge(string $reference, int $amountCents, string $currency, string $transactionId, array $summary, string $source): string
     {
+        // The order is held before its payment, as everywhere else, so a payment and a cancellation cannot block each other.
+        $orderId = Payment::query()->where('reference', $reference)->value('order_id');
+        $order = $orderId !== null ? Order::query()->lockForUpdate()->find($orderId) : null;
         $payment = Payment::query()->where('reference', $reference)->lockForUpdate()->first();
 
         if ($payment === null || $payment->order_id === null) {
@@ -347,8 +351,6 @@ class PaymentService
 
             return self::UNMATCHED;
         }
-
-        $order = Order::query()->lockForUpdate()->find($payment->order_id);
 
         if ($order === null) {
             $this->event($source, $reference, 'unmatched', 'order_missing', $amountCents, $currency, $payment, null, $summary);
@@ -444,7 +446,8 @@ class PaymentService
      */
     private function flagForReview(Payment $payment, string $source, string $reason, int $amountCents, string $currency, array $summary): void
     {
-        DB::transaction(function () use ($payment, $source, $reason, $amountCents, $currency, $summary) {
+        TakeTurns::again(function () use ($payment, $source, $reason, $amountCents, $currency, $summary) {
+            Order::query()->lockForUpdate()->find($payment->order_id);
             $locked = Payment::query()->lockForUpdate()->find($payment->id);
 
             if ($locked === null || $locked->status === PaymentAttemptStatus::Success) {
@@ -461,7 +464,8 @@ class PaymentService
      */
     public function markFailed(Payment $attempt): void
     {
-        DB::transaction(function () use ($attempt) {
+        TakeTurns::again(function () use ($attempt) {
+            $order = Order::query()->lockForUpdate()->find($attempt->order_id);
             $payment = Payment::query()->lockForUpdate()->find($attempt->id);
 
             if ($payment === null || $payment->status !== PaymentAttemptStatus::Pending) {
@@ -469,8 +473,6 @@ class PaymentService
             }
 
             $payment->forceFill(['status' => PaymentAttemptStatus::Failed])->save();
-
-            $order = Order::query()->lockForUpdate()->find($payment->order_id);
 
             if ($order !== null
                 && $order->payment_status === PaymentStatus::Pending

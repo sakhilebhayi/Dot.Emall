@@ -20,8 +20,8 @@ use App\Services\RefundService;
 use App\Services\Returns\ReturnService;
 use App\Services\ReviewService;
 use App\Services\Stores\StoreOnboarding;
+use App\Support\TakeTurns;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -53,7 +53,7 @@ class OperatorDecisions
     {
         $this->operator($operator);
 
-        DB::transaction(function () use ($product, $operator) {
+        TakeTurns::again(function () use ($product, $operator) {
             $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
 
             if ($locked->status !== 'pending_approval') {
@@ -77,7 +77,7 @@ class OperatorDecisions
         $reason = $this->reason($reason, 'Tell the seller what to fix, in a sentence they can act on.');
         $action = 'listing.reject';
 
-        DB::transaction(function () use ($product, $operator, $reason, &$action) {
+        TakeTurns::again(function () use ($product, $operator, $reason, &$action) {
             $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
 
             if (! in_array($locked->status, ['pending_approval', 'approved'], true)) {
@@ -101,7 +101,7 @@ class OperatorDecisions
         $this->operator($operator);
         $note = $this->reason($note, 'Write why the listing is fine, so the next person does not look again.');
 
-        DB::transaction(function () use ($product, $rule, $operator, $note) {
+        TakeTurns::again(function () use ($product, $rule, $operator, $note) {
             ListingFlagDismissal::query()->updateOrCreate(['product_id' => $product->id, 'rule' => $rule], ['actor_id' => $operator->id, 'note' => mb_substr($note, 0, 500), 'created_at' => now()]);
             $this->audit->record($operator, 'listing.flag_dismiss', $product, $note, ['rule' => $rule]);
         });
@@ -115,12 +115,13 @@ class OperatorDecisions
     {
         $this->operator($operator);
 
-        $store = DB::transaction(function () use ($store, $operator) {
+        $store = TakeTurns::on($store, function () use ($store, $operator) {
+            $store->refresh();
             $fresh = $this->stores->approve($store, $operator);
             $this->audit->record($operator, 'store.approve', $fresh);
 
             return $fresh;
-        });
+        }, $store);
 
         $this->tell($store->owner, 'store_approved', 'Your store was approved', "{$store->name} is open to shoppers.", route('seller.store.edit'), 'Open your store');
 
@@ -132,12 +133,13 @@ class OperatorDecisions
         $this->operator($operator);
         $reason = $this->reason($reason, 'Write what the seller must change, so they can fix it and submit again.');
 
-        $store = DB::transaction(function () use ($store, $operator, $reason) {
+        $store = TakeTurns::on($store, function () use ($store, $operator, $reason) {
+            $store->refresh();
             $fresh = $this->stores->reject($store, $operator, $reason);
             $this->audit->record($operator, 'store.reject', $fresh, $reason);
 
             return $fresh;
-        });
+        }, $store);
 
         $this->tell($store->owner, 'store_rejected', 'Your store needs changes', "{$store->name}: {$reason}", route('seller.store.edit'), 'Edit your store');
 
@@ -149,12 +151,13 @@ class OperatorDecisions
         $this->operator($operator);
         $reason = $this->reason($reason, 'Write why the store is suspended. The seller is shown this.');
 
-        $store = DB::transaction(function () use ($store, $operator, $reason) {
+        $store = TakeTurns::on($store, function () use ($store, $operator, $reason) {
+            $store->refresh();
             $fresh = $this->stores->suspend($store, $operator, $reason);
             $this->audit->record($operator, 'store.suspend', $fresh, $reason);
 
             return $fresh;
-        });
+        }, $store);
 
         $this->tell($store->owner, 'store_suspended', 'Your store was suspended', "{$store->name} is closed to shoppers. Reason: {$reason}", route('seller.store.edit'), 'See your store');
 
@@ -165,12 +168,13 @@ class OperatorDecisions
     {
         $this->operator($operator);
 
-        $store = DB::transaction(function () use ($store, $operator, $note) {
+        $store = TakeTurns::on($store, function () use ($store, $operator, $note) {
+            $store->refresh();
             $fresh = $this->stores->reinstate($store, $operator);
             $this->audit->record($operator, 'store.reinstate', $fresh, $note);
 
             return $fresh;
-        });
+        }, $store);
 
         $this->tell($store->owner, 'store_reinstated', 'Your store is open again', "{$store->name} is open to shoppers again.", route('seller.store.edit'), 'Open your store');
 
@@ -183,13 +187,13 @@ class OperatorDecisions
     {
         $this->operator($operator);
 
-        return DB::transaction(function () use ($review, $operator, $note) {
+        return TakeTurns::again(function () use ($review, $operator, $note) {
             $review = $this->reviews->moderate($operator, $review, Review::PUBLISHED);
             $this->closeReports('review', $review->id, 'dismissed', $operator, $note ?: 'Released after a check.');
             $this->audit->record($operator, 'review.release', $review, $note);
 
             return $review;
-        });
+        }, $review);
     }
 
     public function removeReview(Review $review, User $operator, ?string $reason): Review
@@ -197,13 +201,13 @@ class OperatorDecisions
         $this->operator($operator);
         $reason = $this->reason($reason, 'Write why the review is removed. The reviewer is told.');
 
-        $review = DB::transaction(function () use ($review, $operator, $reason) {
+        $review = TakeTurns::again(function () use ($review, $operator, $reason) {
             $review = $this->reviews->moderate($operator, $review, Review::REMOVED);
             $this->closeReports('review', $review->id, 'actioned', $operator, $reason);
             $this->audit->record($operator, 'review.remove', $review, $reason);
 
             return $review;
-        });
+        }, $review);
 
         $this->tell($review->user, 'review_removed', 'Your review was removed', "Your review of \"{$review->product?->name}\" was removed. Reason: {$reason}", null);
 
@@ -214,11 +218,11 @@ class OperatorDecisions
     {
         $this->operator($operator);
 
-        DB::transaction(function () use ($question, $operator, $note) {
+        TakeTurns::again(function () use ($question, $operator, $note) {
             $this->questions->publishQuestion($operator, $question);
             $this->closeReports('question', $question->id, 'dismissed', $operator, $note ?: 'Released after a check.');
             $this->audit->record($operator, 'question.release', $question, $note);
-        });
+        }, $question);
     }
 
     public function removeQuestion(ProductQuestion $question, User $operator, ?string $reason): void
@@ -226,11 +230,11 @@ class OperatorDecisions
         $this->operator($operator);
         $reason = $this->reason($reason, 'Write why the question is removed. The person who asked is told.');
 
-        DB::transaction(function () use ($question, $operator, $reason) {
+        TakeTurns::again(function () use ($question, $operator, $reason) {
             $this->questions->hideQuestion($operator, $question);
             $this->closeReports('question', $question->id, 'actioned', $operator, $reason);
             $this->audit->record($operator, 'question.remove', $question, $reason);
-        });
+        }, $question);
 
         $this->tell($question->user, 'question_removed', 'Your question was removed', "Your question about \"{$question->product?->name}\" was removed. Reason: {$reason}", null);
     }
@@ -240,11 +244,11 @@ class OperatorDecisions
         $this->operator($operator);
         $reason = $this->reason($reason, 'Write why the answer is removed. Its author is told.');
 
-        DB::transaction(function () use ($answer, $operator, $reason) {
+        TakeTurns::again(function () use ($answer, $operator, $reason) {
             $this->questions->hideAnswer($operator, $answer);
             $this->closeReports('answer', $answer->id, 'actioned', $operator, $reason);
             $this->audit->record($operator, 'answer.remove', $answer, $reason);
-        });
+        }, $answer);
 
         $this->tell($answer->user, 'answer_removed', 'Your answer was removed', "Your answer was removed. Reason: {$reason}", null);
     }
@@ -278,7 +282,7 @@ class OperatorDecisions
         }
 
         if ($action === 'dismiss') {
-            return DB::transaction(function () use ($operator, $type, $id, $note) {
+            return TakeTurns::again(function () use ($operator, $type, $id, $note) {
                 $closed = $this->closeReports($type, $id, 'dismissed', $operator, $note);
                 $this->audit->record($operator, 'report.dismiss', ['type' => $type, 'id' => $id, 'label' => ucfirst($type).' #'.$id], $note, ['reports' => $closed]);
 
@@ -312,7 +316,7 @@ class OperatorDecisions
             throw ValidationException::withMessages(['decision' => 'Choose a decision.']);
         }
 
-        $settled = DB::transaction(function () use ($return, $operator, $decision, $note) {
+        $settled = TakeTurns::again(function () use ($return, $operator, $decision, $note) {
             $settled = $this->returns->operatorResolve($return, $operator, $decision === 'uphold_decline' ? 'uphold_decline' : 'approve', $note);
 
             if ($decision === 'approve_refund') {
@@ -336,10 +340,10 @@ class OperatorDecisions
         $this->operator($operator);
         $note = $this->reason($note, 'Write what you checked and what you decided.');
 
-        DB::transaction(function () use ($payment, $operator, $note) {
+        TakeTurns::again(function () use ($payment, $operator, $note) {
             $payment->forceFill(['reviewed_at' => now(), 'reviewed_by' => $operator->id, 'review_note' => $note])->save();
             $this->audit->record($operator, 'payment.review', $payment, $note, ['order_id' => $payment->order_id, 'amount_cents' => $payment->amount_cents]);
-        });
+        }, $payment);
 
         return $payment;
     }
@@ -373,7 +377,7 @@ class OperatorDecisions
         $this->operator($operator);
         $note = $this->reason($note, 'Write where you refunded it and the reference, so the books can be checked.');
 
-        DB::transaction(function () use ($refund, $operator, $note) {
+        TakeTurns::again(function () use ($refund, $operator, $note) {
             // D-152: a refund that is already done is not done twice (no second audit line, no overwritten note).
             if (Refund::query()->lockForUpdate()->findOrFail($refund->id)->status === RefundStatus::Refunded) {
                 throw ValidationException::withMessages(['note' => 'This refund is already marked as done.']);
@@ -391,7 +395,7 @@ class OperatorDecisions
         if ($product->status === 'rejected') {
             $this->closeReports('product', $product->id, 'actioned', $operator, $note);
         } else {
-            DB::transaction(function () use ($product, $operator, $note) {
+            TakeTurns::again(function () use ($product, $operator, $note) {
                 $this->rejectListing($product, $operator, $note);
                 $this->closeReports('product', $product->id, 'actioned', $operator, $note);
             });
@@ -404,10 +408,10 @@ class OperatorDecisions
 
     private function suspendReported(Store $store, User $operator, string $note, int $open): int
     {
-        DB::transaction(function () use ($store, $operator, $note) {
+        TakeTurns::again(function () use ($store, $operator, $note) {
             $this->suspendStore($store, $operator, $note);
             $this->closeReports('store', $store->id, 'actioned', $operator, $note);
-        });
+        }, $store);
         $this->audit->record($operator, 'report.action', $store, $note, ['reports' => $open, 'result' => 'store suspended']);
 
         return $open;

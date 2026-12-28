@@ -20,6 +20,7 @@ use App\Services\Ledger\LedgerService;
 use App\Services\Returns\ReturnPhotos;
 use App\Support\Actor;
 use App\Support\Shop;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -133,7 +134,7 @@ class AccountEraser
     {
         $files = [];
 
-        DB::transaction(function () use ($user, &$files) {
+        TakeTurns::again(function () use ($user, &$files) {
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
 
             $reasons = $this->obstacles($locked);

@@ -10,9 +10,9 @@ use App\Models\StoreCategory;
 use App\Services\Catalogue\CategoryTree;
 use App\Services\Operator\FeaturedStores;
 use App\Services\Operator\OperatorAudit;
+use App\Support\TakeTurns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -58,7 +58,7 @@ class CatalogueAdminController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        return $this->attempt('category', fn () => DB::transaction(function () use ($data, $category, $tree, $audit, $request) {
+        return $this->attempt('category', fn () => TakeTurns::again(function () use ($data, $category, $tree, $audit, $request) {
             $parentId = $data['parent_id'] ?? null;
             $before = $category->only(['name', 'slug', 'is_active', 'parent_id']);
 
@@ -70,7 +70,7 @@ class CatalogueAdminController extends Controller
 
             CategoryTree::forgetCounts();
             $audit->record($request->user(), 'category.update', $category->refresh(), null, ['was' => $before, 'now' => $category->only(['name', 'slug', 'is_active', 'parent_id'])]);
-        }), 'Category saved.', route('operator.catalogue.categories', ['category' => $category->id]));
+        }, $category), 'Category saved.', route('operator.catalogue.categories', ['category' => $category->id]));
     }
 
     public function storeAttribute(Request $request, StoreCategory $category, OperatorAudit $audit): RedirectResponse

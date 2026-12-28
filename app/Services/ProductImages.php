@@ -4,10 +4,10 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Support\TakeTurns;
 use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -117,7 +117,7 @@ class ProductImages
         $written = [];
 
         try {
-            return DB::transaction(function () use ($product, $prepared, &$written) {
+            return TakeTurns::again(function () use ($product, $prepared, &$written) {
                 // Serialise concurrent uploads to one product so the six-photo
                 // cap cannot be raced past.
                 Product::query()->lockForUpdate()->findOrFail($product->id);
@@ -221,7 +221,7 @@ class ProductImages
 
     public function remove(ProductImage $image): void
     {
-        DB::transaction(function () use ($image) {
+        TakeTurns::again(function () use ($image) {
             Product::query()->withTrashed()->lockForUpdate()->find($image->product_id);
 
             Storage::disk('public')->delete(array_filter([$image->path, $image->thumb_path]));
@@ -236,7 +236,7 @@ class ProductImages
      */
     public function makeCover(ProductImage $image): void
     {
-        DB::transaction(function () use ($image) {
+        TakeTurns::again(function () use ($image) {
             Product::query()->withTrashed()->lockForUpdate()->find($image->product_id);
 
             $this->renumber($image->product_id, first: $image->id);

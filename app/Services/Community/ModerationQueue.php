@@ -8,6 +8,7 @@ use App\Models\ProductQuestion;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\ReviewService;
+use App\Support\Sql;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,7 +67,7 @@ class ModerationQueue
     public function counts(): array
     {
         return [
-            'reported' => (int) ContentReport::query()->where('status', 'open')->distinct()->count(DB::raw("reportable_type || ':' || reportable_id")),
+            'reported' => (int) ContentReport::query()->where('status', 'open')->distinct()->count(DB::raw(Sql::join('reportable_type', "':'", 'reportable_id'))),
             'held_reviews' => Review::query()->where('status', Review::HELD)->count(),
             'held_questions' => ProductQuestion::query()->where('status', ProductQuestion::HELD)->count(),
         ];

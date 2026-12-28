@@ -6,8 +6,8 @@ use App\Models\CategoryAttribute;
 use App\Models\Product;
 use App\Models\ProductAttribute;
 use App\Models\StoreCategory;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -100,7 +100,7 @@ class ProductAttributes
             throw ValidationException::withMessages($errors);
         }
 
-        DB::transaction(function () use ($product, $rows) {
+        TakeTurns::again(function () use ($product, $rows) {
             // One by one, so the search index hears about each removed spec.
             ProductAttribute::query()->where('product_id', $product->id)->whereNotIn('key', array_keys($rows))->get()->each->delete();
 
@@ -129,7 +129,7 @@ class ProductAttributes
             ->whereIn('product_id', $productIds)
             ->where('is_facetable', true)
             ->when($keys !== null, fn ($q) => $q->whereIn('key', $keys))
-            ->selectRaw('key, value, count(*) as aggregate')
+            ->select('key', 'value')->selectRaw('count(*) as aggregate')
             ->groupBy('key', 'value')
             ->orderByDesc('aggregate')
             ->get();

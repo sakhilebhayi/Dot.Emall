@@ -14,9 +14,9 @@ use App\Services\ProductImages;
 use App\Services\Seller\CategoryOptions;
 use App\Services\Seller\FeePreview;
 use App\Services\Seller\ListingReReview;
+use App\Support\TakeTurns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -130,7 +130,7 @@ class SellerProductController extends Controller
             ...ProductImages::rules(),
         ], ProductImages::messages());
 
-        $product = DB::transaction(function () use ($store, $validated, $request, $images) {
+        $product = TakeTurns::again(function () use ($store, $validated, $request, $images) {
             $product = Product::create([
                 'store_id' => $store->id,
                 'category_id' => $validated['category_id'] ?? null,
@@ -207,7 +207,7 @@ class SellerProductController extends Controller
 
         $reviewAgain = false;
 
-        $adjusted = DB::transaction(function () use ($product, $validated, $request, $inventory, $reReview, &$reviewAgain) {
+        $adjusted = TakeTurns::again(function () use ($product, $validated, $request, $inventory, $reReview, &$reviewAgain) {
             // The row lock serialises this with checkout, which decrements stock under the same lock (products first,
             // then variants, always in that order).
             $current = Product::query()->lockForUpdate()->findOrFail($product->id);
@@ -322,7 +322,7 @@ class SellerProductController extends Controller
         Gate::authorize('update', $product);
         $product->load(['variants', 'options', 'attributeValues', 'category']);
 
-        $copy = DB::transaction(function () use ($product, $variants, $attributes) {
+        $copy = TakeTurns::again(function () use ($product, $variants, $attributes) {
             $copy = Product::create([
                 'store_id' => $product->store_id,
                 'category_id' => $product->category_id,

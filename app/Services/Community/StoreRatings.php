@@ -4,6 +4,7 @@ namespace App\Services\Community;
 
 use App\Models\Review;
 use App\Models\Store;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,6 +15,14 @@ class StoreRatings
 {
     public function refresh(int $storeId): void
     {
+        TakeTurns::again(fn () => $this->recount($storeId));
+    }
+
+    private function recount(int $storeId): void
+    {
+        // Reviews of two products of one shop at once: the second counts after the first is saved.
+        DB::table('stores')->where('id', $storeId)->lockForUpdate()->value('id');
+
         $stats = Review::query()
             ->join('products', 'products.id', '=', 'reviews.product_id')
             ->where('products.store_id', $storeId)

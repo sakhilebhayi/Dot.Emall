@@ -12,6 +12,7 @@ use App\Services\Search\QueryUnderstanding;
 use App\Services\Search\SearchEngine;
 use App\Services\Search\SearchRequest;
 use App\Services\Search\Text;
+use App\Support\TakeTurns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -65,7 +66,7 @@ class SearchTuningController extends Controller
 
             $groupKey ??= Str::slug($terms->first()).'-'.Str::lower(Str::random(4));
 
-            DB::transaction(function () use ($terms, $groupKey, $request, $audit) {
+            TakeTurns::again(function () use ($terms, $groupKey, $request, $audit) {
                 foreach ($terms as $term) {
                     SearchSynonym::query()->firstOrCreate(['group_key' => $groupKey, 'term' => Text::index($term)]);
                 }
@@ -76,7 +77,7 @@ class SearchTuningController extends Controller
 
     public function destroySynonym(Request $request, SearchSynonym $synonym, OperatorAudit $audit): RedirectResponse
     {
-        DB::transaction(function () use ($request, $synonym, $audit) {
+        TakeTurns::again(function () use ($request, $synonym, $audit) {
             $audit->record($request->user(), 'synonym.remove', ['type' => 'synonym', 'id' => $synonym->id, 'label' => $synonym->term], null, ['group' => $synonym->group_key]);
             $synonym->delete();
 
@@ -128,7 +129,7 @@ class SearchTuningController extends Controller
             return back()->withInput()->withErrors(['complement_slug' => 'That rule already exists.']);
         }
 
-        DB::transaction(function () use ($data, $request, $audit) {
+        TakeTurns::again(function () use ($data, $request, $audit) {
             $id = DB::table('complementary_rules')->insertGetId($data + ['note' => $data['note'] ?? null, 'position' => (int) DB::table('complementary_rules')->max('position') + 1, 'created_at' => now(), 'updated_at' => now()]);
             $audit->record($request->user(), 'complement.add', ['type' => 'complement', 'id' => $id, 'label' => $data['category_slug'].' → '.$data['complement_slug']], $data['note'] ?? null);
         });
@@ -141,7 +142,7 @@ class SearchTuningController extends Controller
         $row = DB::table('complementary_rules')->where('id', $rule)->first();
         abort_if($row === null, 404);
 
-        DB::transaction(function () use ($row, $request, $audit) {
+        TakeTurns::again(function () use ($row, $request, $audit) {
             DB::table('complementary_rules')->where('id', $row->id)->delete();
             $audit->record($request->user(), 'complement.remove', ['type' => 'complement', 'id' => $row->id, 'label' => $row->category_slug.' → '.$row->complement_slug]);
         });

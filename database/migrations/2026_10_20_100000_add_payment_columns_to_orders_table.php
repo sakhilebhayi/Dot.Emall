@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -31,9 +32,11 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->dropIndex('orders_payment_sweep_index');
-            $table->dropColumn(['requires_payment', 'payment_status', 'paid_at']);
+        ReferenceIndexes::keptFor(['orders'], function () {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->dropIndex('orders_payment_sweep_index');
+                $table->dropColumn(['requires_payment', 'payment_status', 'paid_at']);
+            });
         });
     }
 };

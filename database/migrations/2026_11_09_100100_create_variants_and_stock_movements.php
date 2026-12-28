@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -22,10 +23,12 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('product_options', function (Blueprint $table) {
+        $exact = in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true) ? 'utf8mb4_bin' : null; // "Rosé" is not "Rose"
+
+        Schema::create('product_options', function (Blueprint $table) use ($exact) {
             $table->id();
             $table->foreignId('product_id')->constrained()->cascadeOnDelete();
-            $table->string('name', 60);
+            $table->string('name', 60)->collation($exact);
             $table->unsignedSmallInteger('position')->default(0);
             $table->json('values'); // ordered list of strings
             $table->timestamps();
@@ -33,12 +36,12 @@ return new class extends Migration
             $table->unique(['product_id', 'name'], 'product_options_product_name_unique');
         });
 
-        Schema::create('product_variants', function (Blueprint $table) {
+        Schema::create('product_variants', function (Blueprint $table) use ($exact) {
             $table->id();
             $table->foreignId('product_id')->constrained()->cascadeOnDelete();
             $table->string('sku', 100)->nullable()->unique();
             $table->json('options')->nullable();                 // {"Size": "M", "Colour": "Red"}
-            $table->string('option_key', 255)->default('');      // normalised options, unique per product
+            $table->string('option_key', 255)->default('')->collation($exact);      // normalised options, unique per product
             $table->decimal('price', 12, 2);
             $table->unsignedInteger('stock')->default(0);
             $table->unsignedInteger('stock_version')->default(0); // bumped on every stock change
@@ -143,28 +146,30 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('cart_items', function (Blueprint $table) {
-            $table->dropUnique('cart_items_user_variant_unique');
+        ReferenceIndexes::keptFor(['cart_items', 'order_items'], function () {
+            Schema::table('cart_items', function (Blueprint $table) {
+                $table->dropUnique('cart_items_user_variant_unique');
+            });
+
+            // Keep the first line per (user, product) if variants had split a product across several lines.
+            DB::table('cart_items')->orderBy('id')->get()->groupBy(fn ($row) => $row->user_id.'-'.$row->product_id)
+                ->each(fn ($rows) => $rows->skip(1)->each(fn ($row) => DB::table('cart_items')->where('id', $row->id)->delete()));
+
+            Schema::table('cart_items', function (Blueprint $table) {
+                $table->unique(['user_id', 'product_id']);
+                $table->dropIndex('cart_items_user_id_index');
+                $table->dropConstrainedForeignId('variant_id');
+            });
+
+            Schema::table('order_items', function (Blueprint $table) {
+                $table->dropConstrainedForeignId('variant_id');
+                $table->dropColumn(['variant_label', 'sku']);
+            });
+
+            Schema::dropIfExists('product_price_history');
+            Schema::dropIfExists('stock_movements');
+            Schema::dropIfExists('product_variants');
+            Schema::dropIfExists('product_options');
         });
-
-        // Keep the first line per (user, product) if variants had split a product across several lines.
-        DB::table('cart_items')->orderBy('id')->get()->groupBy(fn ($row) => $row->user_id.'-'.$row->product_id)
-            ->each(fn ($rows) => $rows->skip(1)->each(fn ($row) => DB::table('cart_items')->where('id', $row->id)->delete()));
-
-        Schema::table('cart_items', function (Blueprint $table) {
-            $table->unique(['user_id', 'product_id']);
-            $table->dropIndex('cart_items_user_id_index');
-            $table->dropConstrainedForeignId('variant_id');
-        });
-
-        Schema::table('order_items', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('variant_id');
-            $table->dropColumn(['variant_label', 'sku']);
-        });
-
-        Schema::dropIfExists('product_price_history');
-        Schema::dropIfExists('stock_movements');
-        Schema::dropIfExists('product_variants');
-        Schema::dropIfExists('product_options');
     }
 };

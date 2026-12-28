@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -72,43 +73,45 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('products', function (Blueprint $table) {
-            $table->dropSoftDeletes();
-        });
-
-        Schema::table('orders', function (Blueprint $table) {
-            $table->dropIndex('orders_user_id_index');
-            $table->dropIndex('orders_status_index');
-            $table->dropConstrainedForeignId('promo_code_id');
-            $table->dropConstrainedForeignId('promo_store_id');
-            $table->dropColumn([
-                'shipping_name', 'shipping_phone', 'promo_discount_type',
-                'promo_discount_value', 'promo_released_at',
-            ]);
-        });
-
-        Schema::table('order_items', function (Blueprint $table) {
-            $table->dropIndex('order_items_order_id_index');
-            $table->dropIndex('order_items_product_id_index');
-            $table->dropIndex('order_items_status_index');
-            $table->dropIndex('order_items_seller_id_status_index');
-            $table->dropConstrainedForeignId('store_id');
-            $table->dropConstrainedForeignId('seller_id');
-            $table->dropColumn(['product_name', 'store_name', 'discount_amount']);
-            $table->dropForeign(['product_id']);
-        });
-
-        // Lines whose product has since been deleted have no product_id and
-        // cannot go back to NOT NULL; the column is left nullable in that
-        // case rather than destroying order history to satisfy a rollback.
-        if (! DB::table('order_items')->whereNull('product_id')->exists()) {
-            Schema::table('order_items', function (Blueprint $table) {
-                $table->unsignedBigInteger('product_id')->nullable(false)->change();
+        ReferenceIndexes::keptFor(['orders', 'order_items'], function () {
+            Schema::table('products', function (Blueprint $table) {
+                $table->dropSoftDeletes();
             });
-        }
 
-        Schema::table('order_items', function (Blueprint $table) {
-            $table->foreign('product_id')->references('id')->on('products')->cascadeOnDelete();
+            Schema::table('orders', function (Blueprint $table) {
+                $table->dropIndex('orders_user_id_index');
+                $table->dropIndex('orders_status_index');
+                $table->dropConstrainedForeignId('promo_code_id');
+                $table->dropConstrainedForeignId('promo_store_id');
+                $table->dropColumn([
+                    'shipping_name', 'shipping_phone', 'promo_discount_type',
+                    'promo_discount_value', 'promo_released_at',
+                ]);
+            });
+
+            Schema::table('order_items', function (Blueprint $table) {
+                $table->dropIndex('order_items_order_id_index');
+                $table->dropIndex('order_items_product_id_index');
+                $table->dropIndex('order_items_status_index');
+                $table->dropIndex('order_items_seller_id_status_index');
+                $table->dropConstrainedForeignId('store_id');
+                $table->dropConstrainedForeignId('seller_id');
+                $table->dropColumn(['product_name', 'store_name', 'discount_amount']);
+                $table->dropForeign(['product_id']);
+            });
+
+            // Lines whose product has since been deleted have no product_id and
+            // cannot go back to NOT NULL; the column is left nullable in that
+            // case rather than destroying order history to satisfy a rollback.
+            if (! DB::table('order_items')->whereNull('product_id')->exists()) {
+                Schema::table('order_items', function (Blueprint $table) {
+                    $table->unsignedBigInteger('product_id')->nullable(false)->change();
+                });
+            }
+
+            Schema::table('order_items', function (Blueprint $table) {
+                $table->foreign('product_id')->references('id')->on('products')->cascadeOnDelete();
+            });
         });
     }
 };

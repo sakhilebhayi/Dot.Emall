@@ -5,8 +5,8 @@ namespace App\Services\Community;
 use App\Models\Review;
 use App\Models\ReviewResponse;
 use App\Models\User;
+use App\Support\TakeTurns;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -40,7 +40,7 @@ class ReviewResponses
         }
 
         try {
-            return DB::transaction(fn () => ReviewResponse::query()->create(['review_id' => $review->id, 'user_id' => $user->id, 'store_id' => $store->id, 'body' => $body]));
+            return TakeTurns::again(fn () => ReviewResponse::query()->create(['review_id' => $review->id, 'user_id' => $user->id, 'store_id' => $store->id, 'body' => $body]));
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['body' => 'This review already has a reply from the store.']);
         }

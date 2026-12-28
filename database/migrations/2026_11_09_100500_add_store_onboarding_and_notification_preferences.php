@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -47,17 +48,19 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('notification_preferences');
+        ReferenceIndexes::keptFor(['stores'], function () {
+            Schema::dropIfExists('notification_preferences');
 
-        Schema::table('stores', function (Blueprint $table) {
-            $table->dropIndex('stores_status_index');
-            $table->dropConstrainedForeignId('reviewed_by');
-            $table->dropConstrainedForeignId('team_id');
-            $table->dropColumn([
-                'status', 'status_reason', 'submitted_at', 'reviewed_at', 'legal_name', 'contact_email', 'contact_phone',
-                'region', 'city', 'return_policy', 'shipping_policy', 'vat_registered', 'vat_number',
-                'registration_number', 'banner_path',
-            ]);
+            Schema::table('stores', function (Blueprint $table) {
+                $table->dropIndex('stores_status_index');
+                $table->dropConstrainedForeignId('reviewed_by');
+                $table->dropConstrainedForeignId('team_id');
+                $table->dropColumn([
+                    'status', 'status_reason', 'submitted_at', 'reviewed_at', 'legal_name', 'contact_email', 'contact_phone',
+                    'region', 'city', 'return_policy', 'shipping_policy', 'vat_registered', 'vat_number',
+                    'registration_number', 'banner_path',
+                ]);
+            });
         });
     }
 };

@@ -44,8 +44,8 @@ class ParallelCheckoutPostgresTest extends TestCase
     {
         parent::setUp();
 
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('Needs PostgreSQL: row locks and several real connections.');
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $this->markTestSkipped('Needs PostgreSQL or MariaDB: row locks and several real connections.');
         }
 
         if (! function_exists('proc_open')) {
@@ -59,7 +59,7 @@ class ParallelCheckoutPostgresTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (DB::connection()->getDriverName() === 'pgsql' && Schema::hasTable('products')) {
+        if (DB::connection()->getDriverName() !== 'sqlite' && Schema::hasTable('products')) {
             DB::table('payment_events')->whereIn('reference', $this->paymentReferences)->delete();
             DB::table('payments')->whereIn('reference', $this->paymentReferences)->delete();
             // Orders, stores and ledger entries RESTRICT on their user (D-98): the records go first, then the people.

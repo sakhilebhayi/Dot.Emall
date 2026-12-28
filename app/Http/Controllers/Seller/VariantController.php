@@ -10,9 +10,9 @@ use App\Models\ProductVariant;
 use App\Services\Catalogue\Inventory;
 use App\Services\Catalogue\ProductVariants;
 use App\Services\Catalogue\VariantSync;
+use App\Support\TakeTurns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -55,7 +55,7 @@ class VariantController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($product, $definition, $variants, $sync) {
+            TakeTurns::again(function () use ($product, $definition, $variants, $sync) {
                 $variants->defineOptions($product, $definition);
 
                 foreach (ProductVariant::query()->where('product_id', $product->id)->where('is_active', true)->get() as $variant) {

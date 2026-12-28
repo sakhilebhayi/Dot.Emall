@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -53,18 +54,20 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('products', function (Blueprint $table) {
-            foreach (['products_name_index', 'products_status_is_active_index', 'products_store_id_status_index'] as $index) {
-                if (Schema::hasIndex('products', $index)) {
-                    $table->dropIndex($index);
+        ReferenceIndexes::keptFor(['products', 'stores'], function () {
+            Schema::table('products', function (Blueprint $table) {
+                foreach (['products_name_index', 'products_status_is_active_index', 'products_store_id_status_index'] as $index) {
+                    if (Schema::hasIndex('products', $index)) {
+                        $table->dropIndex($index);
+                    }
                 }
+            });
+
+            if (Schema::hasIndex('stores', 'stores_owner_id_unique')) {
+                Schema::table('stores', function (Blueprint $table) {
+                    $table->dropUnique('stores_owner_id_unique');
+                });
             }
         });
-
-        if (Schema::hasIndex('stores', 'stores_owner_id_unique')) {
-            Schema::table('stores', function (Blueprint $table) {
-                $table->dropUnique('stores_owner_id_unique');
-            });
-        }
     }
 };

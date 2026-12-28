@@ -6,8 +6,8 @@ use App\Models\CategoryAttribute;
 use App\Models\StoreCategory;
 use App\Services\Catalogue\CategoryTree;
 use App\Services\Catalogue\Taxonomy;
+use App\Support\TakeTurns;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Loads the starting category tree and its spec definitions. Idempotent (matched by slug; names and ordering are
@@ -25,7 +25,7 @@ class SeedCategories extends Command
         $created = 0;
         $attributes = 0;
 
-        DB::transaction(function () use (&$created, &$attributes) {
+        TakeTurns::again(function () use (&$created, &$attributes) {
             $order = 0;
 
             foreach (Taxonomy::categories() as $slug => $definition) {

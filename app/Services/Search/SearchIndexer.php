@@ -5,6 +5,7 @@ namespace App\Services\Search;
 use App\Contracts\CatalogueSource;
 use App\Contracts\CategoryTree;
 use App\Services\Discovery\CountedOrders;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -157,7 +158,7 @@ class SearchIndexer
             $rows[] = ['term' => $term, 'kind' => 'category', 'doc_freq' => 1, 'ref_id' => $category['id'], 'display' => $category['name']];
         }
 
-        DB::transaction(function () use ($rows) {
+        TakeTurns::again(function () use ($rows) {
             DB::table('search_terms')->delete();
 
             foreach (array_chunk($rows, 400) as $chunk) {
@@ -256,7 +257,7 @@ class SearchIndexer
             }
         }
 
-        DB::transaction(function () use ($documents, $attributeRows, $present) {
+        TakeTurns::again(function () use ($documents, $attributeRows, $present) {
             foreach (array_chunk($documents, 100) as $chunk) {
                 DB::table('search_documents')->upsert(
                     $chunk,
