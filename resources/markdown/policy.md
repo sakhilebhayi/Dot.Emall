@@ -1,4 +1,4 @@
-_Last updated: 6 August 2026_
+_DRAFT for the owner's approval. Not in force until approved and the date below is set. Last updated: [DATE]_
 
 This Privacy Policy explains how **BluePin Inc** ("BluePin", "we", "us", "our"), the company responsible for Dot.Emall, collects, uses, stores, and shares personal information when you use Dot.Emall and the wider Dot Ecosystem it connects to. It is written to align with South Africa's **Protection of Personal Information Act 4 of 2013 ("POPIA")**.
 
@@ -12,6 +12,9 @@ BluePin Inc is the responsible party for the personal information Dot.Emall proc
 - **Seller information** — if you open a store, your store profile and product listings.
 - **Orders and cart activity** — as a buyer, the products you add to cart, orders you place, and your order history across every store in the marketplace.
 - **Delivery information** — the delivery address and contact details needed to fulfil an order.
+- **What you look at and search for** — the products you view and the searches you run (while signed in, and in your session as a guest), used for recently viewed, recommendations, back-in-stock and price-drop alerts and saved searches. You can turn alerts off under Notification choices.
+- **Questions to the shopping assistant** — the words you type to the assistant.
+- **Guest orders** — if you buy without an account, your email address and delivery details for that order, and a private link to it.
 - **Technical information** — IP address, browser and device information, and session activity, collected automatically for security and to keep you signed in.
 
 ## 3. Why we process your information
@@ -32,13 +35,28 @@ When you use another Dot Ecosystem platform to sign in to Dot.Emall (or vice ver
 
 Placing an order necessarily shares your name and delivery details with the seller fulfilling it. When card payment is switched on, your email address and the order amount are sent to Paystack so it can take your payment; your card details go to Paystack only and never reach Dot.Emall. Seller payouts and finance are handled outside Dot.Emall (Dot.Finance) — we share only what's needed to complete the order and settlement.
 
+## 5A. The shopping assistant and transfers outside South Africa
+
+The assistant can answer with a language model **only when one is configured** [OWNER TO CONFIRM: whether it is on in production]. When it is, the words you type to it are sent to Anthropic, which processes them on servers outside South Africa [OWNER TO CONFIRM: country and the agreement in place]. That is a transfer of personal information to a third party in a foreign country under section 72 of POPIA, and it happens only to answer the question you asked. Do not put personal details in a question.
+
+## 5B. Other platforms we share totals with
+
+Dot.Emall sends **Dot.Analytics** a small set of marketplace totals (counts and amounts, with no name, address or order detail). Notices about your orders can also reach you through **Dot.Notify** when it is switched on.
+
 ## 6. Cookies
 
 Dot.Emall uses a small number of strictly necessary cookies to keep you signed in, remember your cart, and protect your account and forms from cross-site attacks. See our [Cookie Policy](/cookies) for the full list and what each one does.
 
 ## 7. How long we keep your information
 
-We keep your account and order history for as long as your account is active, and for as long afterward as required for warranty, dispute, or legal purposes. If you delete your account, we remove your personal account information within a reasonable period, subject to those requirements.
+| Information | Kept for |
+| --- | --- |
+| Your account | While you use Dot.Emall |
+| Orders and their delivery details | [OWNER AND ACCOUNTANT TO CONFIRM: the period required for warranty, dispute and tax, for example five years] |
+| What you viewed and searched for | [OWNER TO CONFIRM: the discovery retention period] |
+| Notifications you have read | 90 days (unread ones are kept until you read them) |
+
+**If you delete your account**, your account details are removed and the link to your Dot ecosystem account is cut, so signing in again creates a new, empty account. Orders you placed stay for the period above because the seller and we need them for warranty, disputes and tax, with your name kept only where that is required. A guest can ask for the same by writing to the Information Officer.
 
 ## 8. How we protect your information
 
