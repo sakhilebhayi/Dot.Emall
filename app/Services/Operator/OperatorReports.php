@@ -100,7 +100,7 @@ class OperatorReports
         $users = User::query()->whereIn('id', array_keys($authors))->get(['id', 'name', 'email'])->keyBy('id');
 
         return collect($authors)->filter(fn ($rows) => count($rows) >= $minimum)->map(fn ($rows, $uid) => [
-            'user' => $users[$uid],
+            'user' => $users->get($uid),
             'items' => count($rows),
             'types' => collect($rows)->pluck('type')->unique()->values()->all(),
             'last_at' => collect($rows)->max('at'),
