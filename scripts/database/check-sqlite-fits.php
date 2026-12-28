@@ -18,7 +18,7 @@ foreach (file('php://stdin', FILE_IGNORE_NEW_LINES) ?: [] as $line) {
         continue;
     }
     match ($f[1]) {
-        'column' => $columns[$f[2]][$f[3]] = ['type' => strtolower($f[4]), 'null' => $f[5] === 'YES'],
+        'column' => $columns[$f[2]][$f[3]] = ['type' => strtolower($f[4]), 'null' => $f[5] === 'YES', 'exact' => str_ends_with($f[6] ?? '', '_bin')],
         'json' => $json[$f[2]][$f[3]] = true,
         'unique' => $unique[$f[2]][$f[3]] = explode(',', $f[4]),
         default => null,
@@ -100,11 +100,11 @@ foreach ($live as $table) {
             }
         }
         foreach ($unique[$table] ?? [] as $index => $names) {
-            $key = array_map(fn (string $n): mixed => $row[$n] ?? null, $names);
+            $key = array_map(fn (string $n): mixed => ($columns[$table][$n]['exact'] ?? false) && isset($row[$n]) ? rtrim((string) $row[$n], ' ') : (isset($row[$n]) ? $same($row[$n]) : null), $names);
             if (in_array(null, $key, true)) {
                 continue; // several empty values are allowed in a unique index
             }
-            $key = implode("\0", array_map($same, $key));
+            $key = implode("\0", $key);
             if (isset($seen[$index][$key])) {
                 $label = "{$table}.".implode('+', $names).': the same as another row but for capitals, accents or spaces';
                 $found[$label] = ($found[$label] ?? 0) + 1;
