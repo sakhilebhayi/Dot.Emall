@@ -50,6 +50,10 @@ $problem = function (mixed $v, array $rule, bool $isJson) use ($whole, $bytes): 
         return ! is_numeric($v) || (float) $v !== floor((float) $v) ? 'not a whole number' : ((float) $v > $max || (float) $v < $min ? 'number out of range' : null);
     }
     if (in_array($kind, ['decimal', 'double', 'float'], true)) {
+        if ($kind === 'decimal' && is_numeric($v) && abs((float) $v - round((float) $v, (int) ($t[3] ?? 0))) > 1e-7) {
+            return 'more decimals than the column keeps';
+        }
+
         return ! is_numeric($v) ? 'not a number' : ($kind === 'decimal' && abs((float) $v) >= 10 ** ($size - (int) ($t[3] ?? 0)) ? 'number out of range' : null);
     }
     if (in_array($kind, ['timestamp', 'datetime', 'date'], true)) {

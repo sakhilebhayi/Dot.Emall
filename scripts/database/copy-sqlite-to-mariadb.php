@@ -14,6 +14,8 @@
  */
 
 const LEFT_BEHIND = ['cache', 'cache_locks'];
+// The set-up itself puts rows in these. They are replaced by the rows of the source.
+const FILLED_BY_THE_SET_UP = ['search_synonyms'];
 const BATCH = 200;
 
 function stop(string $message): never
@@ -79,14 +81,16 @@ foreach ($tables as $table) {
 
 if (! in_array('--verify', $argv, true)) {
     foreach ($tables as $table) {
-        if ($table !== 'migrations' && (int) $maria->query('select count(*) from '.quoted($table))->fetchColumn() > 0) {
+        if ($table !== 'migrations' && ! in_array($table, FILLED_BY_THE_SET_UP, true) && (int) $maria->query('select count(*) from '.quoted($table))->fetchColumn() > 0) {
             stop("{$table} in the target already has rows");
         }
     }
     // The order of the tables does not matter while the checks are off. References are checked for every row afterwards.
     $maria->exec('SET SESSION foreign_key_checks = 0');
     $maria->beginTransaction();
-    $maria->exec('delete from migrations');
+    foreach (['migrations', ...array_intersect(FILLED_BY_THE_SET_UP, $tables)] as $table) {
+        $maria->exec('delete from '.quoted($table));
+    }
     foreach ($tables as $table) {
         $names = $shared[$table];
         $rows = $lite->query('select '.implode(', ', array_map('quoted', $names)).' from '.quoted($table));

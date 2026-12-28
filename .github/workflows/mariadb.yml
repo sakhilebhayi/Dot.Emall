@@ -140,14 +140,6 @@ jobs:
         run: |
           touch "$PWD/database/race.sqlite"; export DB_CONNECTION=sqlite DB_DATABASE="$PWD/database/race.sqlite"
           php artisan migrate --force > /dev/null && APP_ENV=testing php tests/fixtures/emall-race.php
-      - name: TEMPORARY - the code as it is live now, on SQLite and on MariaDB
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: |
-          git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- app
-          echo "== SQLite"; APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE="$PWD/database/race.sqlite" php tests/fixtures/emall-race.php || true
-          echo "== MariaDB"; APP_ENV=testing DB_CONNECTION=mysql DB_DATABASE=dotemall php tests/fixtures/emall-race.php || true
-          git checkout -q HEAD -- app
       - name: The set-up can be undone and made again
         if: ${{ !cancelled() }}
         env:

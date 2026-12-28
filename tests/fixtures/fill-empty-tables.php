@@ -43,7 +43,7 @@ for ($round = 0; $empty !== [] && $round < 20; $round++) {
                     str_contains($type, 'int') => $n,
                     str_contains($type, 'char') => "é{$n}😀",
                     str_contains($type, 'date') || str_contains($type, 'time') => "2026-03-29 01:3{$n}:59",
-                    preg_match('/num|dec|float|double|real/', $type) === 1 => $n + 0.25,
+                    preg_match('/num|dec|float|double|real/', $type) === 1 => $n + 0.5,
                     default => json_encode(['n' => $n, 'text' => "It's \"quoted\" \\ and\nZoë 名前 😀", 'empty' => new stdClass], JSON_UNESCAPED_UNICODE),
                 };
             }
