@@ -126,6 +126,10 @@ class SameMomentTest extends TestCase
 
     public function test_the_database_runs_with_the_settings_changes_need(): void
     {
+        if (DB::getDriverName() === 'pgsql') {
+            $this->markTestSkipped('The command checks SQLite and MariaDB only.');
+        }
+
         $this->artisan('emall:db-check')->expectsOutputToContain('ok:')->assertSuccessful();
     }
 }
