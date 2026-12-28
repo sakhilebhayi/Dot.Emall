@@ -9,6 +9,6 @@
 <a href="{{ $href }}" {{ $attributes->class('ds-logo') }} aria-label="Dot Emall, home">
     <img class="ds-logo__mark" src="{{ asset('images/emall-mark.png') }}" alt="" width="44" height="44">
     @if ($word)
-        <span class="ds-logo__word" aria-hidden="true"><span class="ds-logo__dot">dot</span><span class="ds-logo__stop"></span><span class="ds-logo__emall">emall</span></span>
+        <span class="ds-logo__word" aria-hidden="true"><span class="ds-logo__dot">dot</span><span class="ds-logo__stop"> </span><span class="ds-logo__emall">emall</span></span>
     @endif
 </a>

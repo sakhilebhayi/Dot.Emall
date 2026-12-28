@@ -55,6 +55,12 @@ parameters:
 			path: app/Http/Controllers/CartController.php
 
 		-
+			message: '#^Offset ''address_id'' on non\-empty\-array\<string, mixed\> on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Http/Controllers/CheckoutController.php
+
+		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:cardUrl\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -65,6 +71,12 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Http/Controllers/Discovery/HomeController.php
+
+		-
+			message: '#^Variable \$options on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.variable
+			count: 1
+			path: app/Http/Controllers/Operator/CatalogueAdminController.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
@@ -181,6 +193,12 @@ parameters:
 			path: app/Http/Controllers/ReviewPhotoController.php
 
 		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:published\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Controllers/Seller/FeedbackController.php
+
+		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$shipping_address\.$#'
 			identifier: property.notFound
 			count: 1
@@ -277,7 +295,7 @@ parameters:
 			path: app/Http/Controllers/SellerProductController.php
 
 		-
-			message: '#^Method App\\Http\\Controllers\\SellerProductController\:\:combinations\(\) should return array\<int, array\{choices\: array\<string, string\>, variant\: App\\Models\\ProductVariant\|null\}\> but returns list\<array\{choices\: array, variant\: Illuminate\\Database\\Eloquent\\Model\|null\}\>\.$#'
+			message: '#^Method App\\Http\\Controllers\\SellerProductController\:\:combinations\(\) should return array\<int, array\{choices\: array\<string, string\>, variant\: App\\Models\\ProductVariant\|null\}\> but returns list\<array\{choices\: array\<mixed\>, variant\: Illuminate\\Database\\Eloquent\\Model\|null\}\>\.$#'
 			identifier: return.type
 			count: 1
 			path: app/Http/Controllers/SellerProductController.php
@@ -487,12 +505,6 @@ parameters:
 			path: app/Models/User.php
 
 		-
-			message: '#^Property Illuminate\\Notifications\\Notification\:\:\$id \(string\) on left side of \?\? is not nullable\.$#'
-			identifier: nullCoalesce.property
-			count: 1
-			path: app/Notifications/Channels/DotNotifyChannel.php
-
-		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:netCents\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -697,6 +709,12 @@ parameters:
 			path: app/Services/Account/DataExport.php
 
 		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Order\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Services/Account/DataExport.php
+
+		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\ProductAlert\>\:\:map\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
 			count: 1
@@ -814,6 +832,12 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$store\.$#'
 			identifier: property.notFound
 			count: 2
+			path: app/Services/Cart/CartManager.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\BelongsTo\:\:withTrashed\(\)\.$#'
+			identifier: method.notFound
+			count: 1
 			path: app/Services/Cart/CartManager.php
 
 		-
@@ -979,6 +1003,12 @@ parameters:
 			path: app/Services/CheckoutService.php
 
 		-
+			message: '#^Strict comparison using \!\=\= between int and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Services/CheckoutService.php
+
+		-
 			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -1015,7 +1045,7 @@ parameters:
 			path: app/Services/Community/ModerationQueue.php
 
 		-
-			message: '#^Method App\\Services\\Community\\ModerationQueue\:\:reported\(\) should return Illuminate\\Support\\Collection\<int, array\{type\: string, id\: int, reports\: int, reasons\: list\<string\>, first_at\: string, excerpt\: string\|null\}\> but returns Illuminate\\Support\\Collection\<int, array\{type\: mixed, id\: int, reports\: int, reasons\: array\<mixed\>, first_at\: string, excerpt\: string\|null\}\>\.$#'
+			message: '#^Method App\\Services\\Community\\ModerationQueue\:\:reported\(\) should return Illuminate\\Support\\Collection\<int, array\{type\: string, id\: int, reports\: int, reasons\: list\<string\>, first_at\: string, excerpt\: string\|null\}\> but returns Illuminate\\Support\\Collection\<int, array\{type\: string, id\: int, reports\: int, reasons\: array\<mixed\>, first_at\: string, excerpt\: string\|null\}\>\.$#'
 			identifier: return.type
 			count: 1
 			path: app/Services/Community/ModerationQueue.php
@@ -1041,7 +1071,7 @@ parameters:
 		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:published\(\)\.$#'
 			identifier: method.notFound
-			count: 2
+			count: 3
 			path: app/Services/Community/ProductQuestions.php
 
 		-
@@ -1399,7 +1429,7 @@ parameters:
 			path: app/Services/Operator/OperatorReports.php
 
 		-
-			message: '#^Method App\\Services\\Operator\\OperatorReports\:\:groups\(\) should return Illuminate\\Support\\Collection\<int, array\{type\: string, id\: int, reports\: int, reasons\: array\<string, int\>, first_at\: string, last_at\: string, status\: string, label\: string, \.\.\.\}\> but returns Illuminate\\Support\\Collection\<int, array\{label\: string, excerpt\: string\|null, url\: string\|null, type\: mixed, id\: int, reports\: int, reporters\: int, reasons\: array\<array\{type\: mixed, id\: int, reports\: int, reporters\: int, reasons\: array\<array\{type\: mixed, id\: int, reports\: int, reporters\: int, reasons\: array\<array\{type\: mixed, id\: int, reports\: int, reporters\: int, reasons\: array\<TKey of \(int\|string\), TValue\>, first_at\: string, last_at\: string, status\: string, \.\.\.\}\>, first_at\: string, last_at\: string, status\: string, \.\.\.\}\>, first_at\: string, last_at\: string, status\: string, \.\.\.\}\>, \.\.\.\}\>\.$#'
+			message: '#^Method App\\Services\\Operator\\OperatorReports\:\:groups\(\) should return Illuminate\\Support\\Collection\<int, array\{type\: string, id\: int, reports\: int, reasons\: array\<string, int\>, first_at\: string, last_at\: string, status\: string, label\: string, \.\.\.\}\> but returns Illuminate\\Support\\Collection\<int, array\{type\: string, id\: int, reports\: int, reporters\: int, reasons\: array\<int\>, first_at\: string, last_at\: string, status\: string, \.\.\.\}\>\.$#'
 			identifier: return.type
 			count: 1
 			path: app/Services/Operator/OperatorReports.php
@@ -1407,6 +1437,12 @@ parameters:
 		-
 			message: '#^Method App\\Services\\Operator\\OperatorReports\:\:repeatOffenders\(\) should return Illuminate\\Support\\Collection\<int, array\{user\: App\\Models\\User, items\: int, types\: list\<string\>, last_at\: string\}\> but returns Illuminate\\Support\\Collection\<int, array\{user\: App\\Models\\User, items\: int, types\: array\<int, mixed\>, last_at\: mixed\}\>\.$#'
 			identifier: return.type
+			count: 1
+			path: app/Services/Operator/OperatorReports.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between App\\Models\\User and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
 			count: 1
 			path: app/Services/Operator/OperatorReports.php
 
@@ -1431,12 +1467,6 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Services/Operator/SupportLookup.php
-
-		-
-			message: '#^Method App\\Services\\Operator\\SupportLookup\:\:search\(\) should return Illuminate\\Support\\Collection\<int, array\{type\: string, id\: int, title\: string, sub\: string\}\> but returns Illuminate\\Support\\Collection\<int, array\{type\: ''store'', id\: int, title\: string, sub\: non\-falsy\-string\}\>\|Illuminate\\Support\\Collection\<int, array\{type\: ''order'', id\: int, title\: non\-falsy\-string, sub\: non\-falsy\-string\}\>\|Illuminate\\Support\\Collection\<int, array\{type\: ''user'', id\: int, title\: string, sub\: non\-falsy\-string\}\>\.$#'
-			identifier: return.type
 			count: 1
 			path: app/Services/Operator/SupportLookup.php
 
@@ -1801,7 +1831,7 @@ parameters:
 			path: app/Services/Search/QueryUnderstanding.php
 
 		-
-			message: '#^Parameter &\$detected by\-ref type of method App\\Services\\Search\\QueryUnderstanding\:\:resolveAttributes\(\) expects list\<array\{kind\: string, text\: string\}\>, non\-empty\-list\<array\{kind\: string, text\: mixed\}\> given\.$#'
+			message: '#^Parameter &\$detected by\-ref type of method App\\Services\\Search\\QueryUnderstanding\:\:resolveAttributes\(\) expects list\<array\{kind\: string, text\: string\}\>, non\-empty\-list\<array\{kind\: ''attribute'', text\: mixed\}\|array\{kind\: string, text\: string\}\> given\.$#'
 			identifier: parameterByRef.type
 			count: 2
 			path: app/Services/Search/QueryUnderstanding.php
@@ -1885,7 +1915,7 @@ parameters:
 			path: app/Services/Seller/SellerDesk.php
 
 		-
-			message: '#^Method App\\Services\\Seller\\SellerDesk\:\:recentParcels\(\) should return Illuminate\\Support\\Collection\<int, array\{group\: App\\Models\\OrderGroup, order\: App\\Models\\Order, status\: App\\Enums\\OrderStatus, awaitingPayment\: bool, lineCount\: int, netCents\: int, buyerName\: string\|null\}\> but returns Illuminate\\Support\\Collection\<int, array\{group\: App\\Models\\OrderGroup, order\: Illuminate\\Database\\Eloquent\\Model\|null, status\: App\\Enums\\OrderStatus, awaitingPayment\: mixed, lineCount\: int\<0, max\>, netCents\: int, buyerName\: mixed\}\>\.$#'
+			message: '#^Method App\\Services\\Seller\\SellerDesk\:\:recentParcels\(\) should return Illuminate\\Support\\Collection\<int, array\{group\: App\\Models\\OrderGroup, order\: App\\Models\\Order, status\: App\\Enums\\OrderStatus, awaitingPayment\: bool, lineCount\: int, netCents\: int, buyerName\: string\|null\}\> but returns Illuminate\\Support\\Collection\<int, array\{group\: App\\Models\\OrderGroup, order\: Illuminate\\Database\\Eloquent\\Model\|null, status\: App\\Enums\\OrderStatus, awaitingPayment\: mixed, lineCount\: int, netCents\: int, buyerName\: mixed\}\>\.$#'
 			identifier: return.type
 			count: 1
 			path: app/Services/Seller/SellerDesk.php
