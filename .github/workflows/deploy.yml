@@ -188,7 +188,7 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The commit the CI gate tested (EA-3 O-01), never a later main.
           ref: ${{ needs.confirm.outputs.sha }}
@@ -200,7 +200,7 @@ jobs:
           [ "$(git rev-parse HEAD)" = "$DEPLOY_SHA" ] || { echo "::error::the runner checked out $(git rev-parse HEAD), not the tested $DEPLOY_SHA"; exit 1; }
           echo "== Building the frontend from $DEPLOY_SHA"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
