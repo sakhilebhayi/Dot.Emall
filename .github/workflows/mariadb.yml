@@ -163,7 +163,7 @@ jobs:
           sums > before.txt; keys > keys-before.txt
           [ "$(wc -l < before.txt)" -ge 60 ]
           # The deploy's own copy step, lifted out of deploy.yml word for word.
-          printf 'DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3306\nDB_DATABASE=dotemall\nDB_USERNAME=root\nDB_PASSWORD=\n' > .env.db
+          printf "DB_CONNECTION='mysql'\nDB_HOST='127.0.0.1'\nDB_PORT='3306'\nDB_DATABASE='dotemall'\nDB_USERNAME='root'\nDB_PASSWORD=''\n" > .env.db   # quoted, as the move writes them
           grep -v '^DB_' .env > .env.rest; cat .env.rest .env.db > .env
           { echo 'set -euo pipefail'; echo 'PHP=php MODE=test STAMP=$1 DEPLOY_PATH=$PWD DEPLOY_SHA=HEAD; cd "$DEPLOY_PATH"'; grep -E '^          envval\(\)' .github/workflows/deploy.yml | sed 's/^          //'; echo 'abort_unchanged() { echo "$1"; exit 1; }'; sed -n '/^          sqlite_snapshot() {/,/^          }/p' .github/workflows/deploy.yml | sed 's/^          //'; echo 'sqlite_snapshot'; } > copy.sh
           [ "$(wc -l < copy.sh)" -gt 20 ]
@@ -171,6 +171,9 @@ jobs:
           COPY="$HOME/dot-emall-db-test-one.sql.gz"; [ "$(stat -c %a "$COPY")" = 600 ]
           if DB_USERNAME=nobody bash copy.sh two; then echo "::error::a failed copy said it succeeded"; exit 1; fi
           [ ! -e "$HOME/dot-emall-db-test-two.sql.gz" ]
+          cp .env .env.good; sed -i "s/^DB_CONNECTION=.*/DB_CONNECTION='pgsql'/" .env
+          if env -u DB_CONNECTION bash copy.sh three; then echo "::error::a deploy went on without a copy"; exit 1; fi
+          cp .env.good .env; echo "NO COPY, NO DEPLOY"
           sql -e "drop database dotemall; create database dotemall"
           if php artisan migrate:status >/dev/null 2>&1; then echo "::error::the database was not lost"; exit 1; fi
           gunzip -c "$COPY" | sql dotemall
