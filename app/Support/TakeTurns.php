@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Changes to the same thing, one after the other. MariaDB lets two people change one order, listing or shop at the same moment, so whoever reads, decides
- * and then writes has to hold it first.
+ * Changes to the same thing, one after the other. Two people can change one order, listing or shop at the same moment, so whoever reads,
+ * decides and then writes has to hold it first.
  *
  * When two changes block each other the database undoes one of them, and that one starts again. A changed model still holds the values of the try
  * that was undone and would save nothing the second time: name it, and it is read again.
