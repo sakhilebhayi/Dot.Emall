@@ -27,11 +27,11 @@ use App\Services\Shipping\ShippingQuote;
 use App\Support\Actor;
 use App\Support\Money;
 use App\Support\Shop;
+use App\Support\TakeTurns;
 use App\Support\Throttles;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -106,9 +106,22 @@ class CheckoutService
     }
 
     /**
-     * @param  array{ip: ?string, session: ?string}  $marks  a guest's keyed client markers (empty for a signed-in buyer)
+     * @param  array{ip: ?string, session: ?string}  $marks
      */
     private function run(?User $buyer, ?string $guestEmail, ?array $guestLines, array $input, ?string $token, ?string $ip, array $marks = ['ip' => null, 'session' => null]): Order
+    {
+        try {
+            return $this->attempt($buyer, $guestEmail, $guestLines, $input, $token, $ip, $marks);
+        } catch (CheckoutException $e) {
+            // Pressed twice at the same moment: the other press may have placed this very order just now and emptied the cart (or taken the last one).
+            return ($token !== null ? $this->orderForToken($buyer, $guestEmail, $token) : null) ?? throw $e;
+        }
+    }
+
+    /**
+     * @param  array{ip: ?string, session: ?string}  $marks  a guest's keyed client markers (empty for a signed-in buyer)
+     */
+    private function attempt(?User $buyer, ?string $guestEmail, ?array $guestLines, array $input, ?string $token, ?string $ip, array $marks): Order
     {
         // Idempotency comes first: a replay arrives with an already-emptied
         // cart, which must not read as "your cart is empty".
@@ -228,7 +241,7 @@ class CheckoutService
     /** @param  array{ip: ?string, session: ?string}  $marks */
     private function createOrder(?User $buyer, ?string $guestEmail, ?array $guestLines, array $input, Collection $cartItemIds, ?string $token, array $marks): Order
     {
-        return DB::transaction(function () use ($buyer, $guestEmail, $guestLines, $input, $cartItemIds, $token, $marks) {
+        return TakeTurns::again(function () use ($buyer, $guestEmail, $guestLines, $input, $cartItemIds, $token, $marks) {
             if ($buyer !== null) {
                 // Serialises this buyer's checkouts, so the unpaid-order cap below cannot be raced past.
                 User::query()->lockForUpdate()->find($buyer->id);
