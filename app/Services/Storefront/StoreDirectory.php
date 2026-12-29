@@ -5,6 +5,7 @@ namespace App\Services\Storefront;
 use App\Contracts\CategoryTree as CategoryLookup;
 use App\Models\Product;
 use App\Models\Store;
+use App\Support\Sql;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,8 +46,8 @@ class StoreDirectory
             ->with(['owner:id,infodot_signed_in_at', 'team:id,infodot_team_uuid,infodot_verified_at'])
             ->when($q !== '', function ($query) use ($q) {
                 $operator = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-                $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q).'%';
-                $query->where(fn ($w) => $w->whereRaw("stores.name {$operator} ? escape '\\'", [$like])->orWhereRaw("stores.description {$operator} ? escape '\\'", [$like]));
+                $like = '%'.Sql::escapeLike($q).'%';
+                $query->where(fn ($w) => $w->whereRaw("stores.name {$operator} ? escape '!'", [$like])->orWhereRaw("stores.description {$operator} ? escape '!'", [$like]));
             })
             ->when($region !== '', fn ($query) => $query->where('stores.region', $region))
             ->when($category !== null, fn ($query) => $query->whereExists(fn ($sub) => $sub->select(DB::raw(1))->from('products as pc')

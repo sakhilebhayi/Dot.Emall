@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -106,21 +107,23 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('product_attributes');
-        Schema::dropIfExists('category_attributes');
+        ReferenceIndexes::keptFor(['products', 'store_categories'], function () {
+            Schema::dropIfExists('product_attributes');
+            Schema::dropIfExists('category_attributes');
 
-        Schema::table('products', function (Blueprint $table) {
-            $table->dropIndex('products_category_status_active_index');
-            $table->dropConstrainedForeignId('brand_id');
-            $table->dropColumn('low_stock_threshold');
-        });
+            Schema::table('products', function (Blueprint $table) {
+                $table->dropIndex('products_category_status_active_index');
+                $table->dropConstrainedForeignId('brand_id');
+                $table->dropColumn('low_stock_threshold');
+            });
 
-        Schema::dropIfExists('brands');
+            Schema::dropIfExists('brands');
 
-        Schema::table('store_categories', function (Blueprint $table) {
-            $table->dropIndex('store_categories_parent_sort_index');
-            $table->dropIndex('store_categories_path_index');
-            $table->dropColumn(['sort_order', 'depth', 'path', 'description', 'image_path', 'is_active']);
+            Schema::table('store_categories', function (Blueprint $table) {
+                $table->dropIndex('store_categories_parent_sort_index');
+                $table->dropIndex('store_categories_path_index');
+                $table->dropColumn(['sort_order', 'depth', 'path', 'description', 'image_path', 'is_active']);
+            });
         });
     }
 };

@@ -9,8 +9,8 @@ use App\Models\ProductQuestion;
 use App\Models\Review;
 use App\Models\Store;
 use App\Models\User;
+use App\Support\TakeTurns;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -41,7 +41,7 @@ class ContentReports
         try {
             // In a transaction of its own (a savepoint when nested): on PostgreSQL a refused insert would otherwise
             // poison the surrounding transaction.
-            return DB::transaction(fn () => ContentReport::query()->create([
+            return TakeTurns::again(fn () => ContentReport::query()->create([
                 'reportable_type' => $type,
                 'reportable_id' => $id,
                 'reporter_id' => $reporter->id,

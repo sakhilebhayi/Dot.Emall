@@ -9,8 +9,8 @@ use App\Models\Store;
 use App\Models\User;
 use App\Notifications\NewQuestionNotification;
 use App\Notifications\QuestionAnsweredNotification;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
@@ -49,7 +49,7 @@ class ProductQuestions
             throw ValidationException::withMessages(['body' => 'You sell this product. Answer questions instead of asking them.']);
         }
 
-        $question = DB::transaction(function () use ($user, $product, $body) {
+        $question = TakeTurns::again(function () use ($user, $product, $body) {
             // Serialise a person's own double click on the same product.
             Product::query()->whereKey($product->id)->lockForUpdate()->first();
 
@@ -100,11 +100,11 @@ class ProductQuestions
             throw ValidationException::withMessages(['body' => "Write an answer of up to {$max} characters."]);
         }
 
-        $answer = DB::transaction(function () use ($question, $user, $store, $body) {
+        $answer = TakeTurns::on($question, function () use ($question, $user, $store, $body) {
             $answer = new ProductAnswer(['question_id' => $question->id, 'user_id' => $user->id, 'store_id' => $store->id, 'body' => $body, 'is_seller' => true]);
             $answer->save();
 
-            $question->forceFill(['answers_count' => $question->answers()->published()->count()])->save();
+            $question->refresh()->forceFill(['answers_count' => $question->answers()->published()->count()])->save();
 
             return $answer;
         });
@@ -140,8 +140,11 @@ class ProductQuestions
     public function hideAnswer(User $operator, ProductAnswer $answer): void
     {
         $this->requireOperator($operator);
-        $answer->forceFill(['status' => 'hidden', 'moderated_by' => $operator->id, 'moderated_at' => now()])->save();
-        $answer->question->forceFill(['answers_count' => $answer->question->answers()->published()->count()])->save();
+
+        TakeTurns::on($answer->question, function () use ($operator, $answer) {
+            $answer->forceFill(['status' => 'hidden', 'moderated_by' => $operator->id, 'moderated_at' => now()])->save();
+            $answer->question->refresh()->forceFill(['answers_count' => $answer->question->answers()->published()->count()])->save();
+        }, $answer);
     }
 
     /**

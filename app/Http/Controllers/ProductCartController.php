@@ -8,9 +8,9 @@ use App\Services\Cart\CartManager;
 use App\Services\Cart\CartProblem;
 use App\Services\Discovery\Track;
 use App\Support\Actor;
+use App\Support\TakeTurns;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * "Add to cart" from the product page, for a guest (session cart) and a signed-in buyer alike. The browser sends a variant and a
@@ -76,7 +76,7 @@ class ProductCartController extends Controller
         $added = 0;
         $failed = [];
 
-        DB::transaction(function () use ($variants, $cart, $request, &$added, &$failed) {
+        TakeTurns::again(function () use ($variants, $cart, $request, &$added, &$failed) {
             foreach ($variants as $variant) {
                 try {
                     $cart->add($request->user(), $variant, 1);

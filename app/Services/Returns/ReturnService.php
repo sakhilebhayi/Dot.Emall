@@ -14,6 +14,7 @@ use App\Services\Catalogue\Inventory;
 use App\Services\Notifications\OrderNotifier;
 use App\Services\OrderLifecycle;
 use App\Services\RefundService;
+use App\Support\TakeTurns;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -92,7 +93,7 @@ class ReturnService
             throw ValidationException::withMessages(['note' => 'Keep it under 2000 characters.']);
         }
 
-        return DB::transaction(function () use ($item, $requester, $reason, $note, $photoPaths) {
+        return TakeTurns::again(function () use ($item, $requester, $reason, $note, $photoPaths) {
             $order = Order::query()->lockForUpdate()->findOrFail($item->order_id);
             $line = OrderItem::query()->lockForUpdate()->findOrFail($item->id);
 
@@ -159,7 +160,7 @@ class ReturnService
      */
     public function markReceived(ReturnRequest $return, User $actor, bool $restock = false): ReturnRequest
     {
-        $return = DB::transaction(function () use ($return, $actor, $restock) {
+        $return = TakeTurns::again(function () use ($return, $actor, $restock) {
             $order = Order::query()->lockForUpdate()->findOrFail($return->order_id);
             $locked = ReturnRequest::query()->lockForUpdate()->with('item')->findOrFail($return->id);
 
@@ -200,7 +201,7 @@ class ReturnService
      */
     public function escalate(ReturnRequest $return, User $buyer, ?string $note = null): ReturnRequest
     {
-        return DB::transaction(function () use ($return, $buyer, $note) {
+        return TakeTurns::again(function () use ($return, $buyer, $note) {
             $locked = ReturnRequest::query()->lockForUpdate()->findOrFail($return->id);
 
             if ($locked->requester_id !== $buyer->id) {
@@ -270,7 +271,7 @@ class ReturnService
             throw ValidationException::withMessages(['note' => 'Write down why, so both sides can read it.']);
         }
 
-        return DB::transaction(function () use ($return, $operator, $decision, $note) {
+        return TakeTurns::again(function () use ($return, $operator, $decision, $note) {
             $locked = ReturnRequest::query()->lockForUpdate()->findOrFail($return->id);
 
             if ($locked->status !== ReturnStatus::Escalated) {
@@ -317,7 +318,7 @@ class ReturnService
      */
     private function decide(ReturnRequest $return, User $actor, ReturnStatus $to, ?string $note, array $from, string $notice): ReturnRequest
     {
-        return DB::transaction(function () use ($return, $actor, $to, $note, $from, $notice) {
+        return TakeTurns::again(function () use ($return, $actor, $to, $note, $from, $notice) {
             $locked = ReturnRequest::query()->lockForUpdate()->findOrFail($return->id);
 
             $this->assertMay($locked, $actor);

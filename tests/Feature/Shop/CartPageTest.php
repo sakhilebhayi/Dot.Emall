@@ -220,7 +220,7 @@ class CartPageTest extends TestCase
 
         event(new Login('web', $buyer, false));
 
-        $this->assertSame(2, CartItem::withoutGlobalScopes()->where('user_id', $buyer->id)->sum('quantity'));
+        $this->assertSame(2, (int) CartItem::withoutGlobalScopes()->where('user_id', $buyer->id)->sum('quantity'));
         $this->assertSame(0, app(CartManager::class)->count(null));
     }
 

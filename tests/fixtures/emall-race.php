@@ -49,7 +49,11 @@ use Symfony\Component\Process\Process;
 
 require __DIR__.'/../../vendor/autoload.php';
 (require __DIR__.'/../../bootstrap/app.php')->make(Kernel::class)->bootstrap();
-restore_exception_handler(); // so that a fault ends the script with an error, not with success
+// Laravel shows an error it was not expecting and then ends with success: here that has to count as a failure.
+set_exception_handler(function (Throwable $e): void {
+    fwrite(STDERR, 'FAIL '.$e::class.': '.$e->getMessage().' at '.$e->getFile().':'.$e->getLine()."\n");
+    exit(1);
+});
 app()->isProduction() && exit('never in production');
 
 if (isset($argv[1])) {
@@ -123,7 +127,7 @@ $say = function (string $what, int $round, bool $ok, array $said, string $found,
     echo $ok ? 'ok   ' : 'FAIL ', "round {$round}, {$what}: {$found}; ", json_encode($said), "\n";
 };
 
-$people = fn (int $count = 6) => User::factory()->count($count)->create()->modelKeys();
+$people = fn (int $count = 6) => User::factory()->count($count)->sequence(fn (): array => ['email' => 'race-'.Str::uuid().'@example.test'])->create()->modelKeys(); // never an address the data already has
 $cart = function (array $who, array $products): void {
     foreach ($who as $n => $person) {
         foreach ($n % 2 ? array_reverse($products) : $products as $product) {
@@ -146,7 +150,7 @@ $unpaid = function (Order $order): array {
 $stock = fn (Product $product): int => (int) DB::table('product_variants')->where('product_id', $product->id)->sum('stock');
 
 for ($round = 1; $round <= 2; $round++) {
-    $seller = User::factory()->create();
+    $seller = User::factory()->create(['email' => 'race-'.Str::uuid().'@example.test']);
     $shop = Store::factory()->create(['owner_id' => $seller->id]);
     $listing = fn (int $stock): Product => Product::factory()->create(['store_id' => $shop->id, 'stock' => $stock, 'price' => '50.00']);
     [$one, $two] = [$listing(100), $listing(100)];

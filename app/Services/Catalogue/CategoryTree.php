@@ -5,8 +5,8 @@ namespace App\Services\Catalogue;
 use App\Contracts\CategoryTree as CategoryLookup;
 use App\Models\Product;
 use App\Models\StoreCategory;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -51,7 +51,7 @@ class CategoryTree implements CategoryLookup
             throw new InvalidArgumentException('A category cannot be moved under itself.');
         }
 
-        DB::transaction(function () use ($category, $newParent) {
+        TakeTurns::again(function () use ($category, $newParent) {
             $oldPath = (string) $category->path;
             $newPath = ($newParent?->path ?? '/').$category->id.'/';
             $depthShift = ($newParent ? $newParent->depth + 1 : 0) - $category->depth;
@@ -64,7 +64,7 @@ class CategoryTree implements CategoryLookup
                     'depth' => $node->depth + $depthShift,
                 ])->saveQuietly();
             });
-        });
+        }, $category);
 
         self::forgetCounts();
         $this->forget();

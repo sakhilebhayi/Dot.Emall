@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Community\StoreMembers;
 use App\Services\Search\SearchEngine;
 use App\Services\Search\SearchRequest;
+use App\Support\TakeTurns;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as Rows;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,7 @@ class Collections
         $this->requireOperator($operator);
         $attributes = $this->validated($data);
 
-        $collection = DB::transaction(function () use ($operator, $attributes, $data) {
+        $collection = TakeTurns::again(function () use ($operator, $attributes, $data) {
             $collection = new Collection($attributes + ['curator_id' => $operator->id, 'slug' => $this->slugFor($attributes['title'])]);
             $collection->position = (int) Collection::query()->max('position') + 1;
             $collection->save();
@@ -67,13 +68,13 @@ class Collections
         $this->requireOperator($operator);
         $attributes = $this->validated($data + $collection->only(['title', 'description', 'type', 'rule', 'starts_at', 'ends_at', 'visibility']));
 
-        DB::transaction(function () use ($collection, $attributes, $data) {
+        TakeTurns::again(function () use ($collection, $attributes, $data) {
             $collection->fill($attributes)->save();
 
             if ($collection->type === Collection::MANUAL && array_key_exists('product_ids', $data)) {
                 $this->setProducts($collection, $data['product_ids']);
             }
-        });
+        }, $collection);
 
         return $collection->refresh();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Discovery;
 
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -83,7 +84,7 @@ class RecommendationBuilder
         }
 
         // Replaced in one transaction, so a reader sees the old links or the new ones, never half of each.
-        DB::transaction(function () use ($kind, $rows) {
+        TakeTurns::again(function () use ($kind, $rows) {
             DB::table('product_relations')->where('kind', $kind)->delete();
 
             foreach (array_chunk($rows, 300) as $chunk) {

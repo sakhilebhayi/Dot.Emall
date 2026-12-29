@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -50,10 +51,12 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Restoring global uniqueness could fail on data that is now valid,
-        // so rolling back only drops the per-store rule.
-        Schema::table('promo_codes', function (Blueprint $table) {
-            $table->dropUnique('promo_codes_store_id_code_unique');
+        ReferenceIndexes::keptFor(['promo_codes'], function () {
+            // Restoring global uniqueness could fail on data that is now valid,
+            // so rolling back only drops the per-store rule.
+            Schema::table('promo_codes', function (Blueprint $table) {
+                $table->dropUnique('promo_codes_store_id_code_unique');
+            });
         });
     }
 };

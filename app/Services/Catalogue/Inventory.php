@@ -6,6 +6,7 @@ use App\Models\ProductVariant;
 use App\Models\StockMovement;
 use App\Models\Store;
 use App\Services\CheckoutException;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -53,6 +54,8 @@ class Inventory
             return;
         }
 
+        // The listing first, then its variant: the order a sale takes them in.
+        DB::table('products')->where('id', $variant->product_id)->lockForUpdate()->value('id');
         ProductVariant::query()->whereKey($variantId)->update(['stock' => DB::raw('stock + '.(int) $quantity), 'stock_version' => DB::raw('stock_version + 1')]);
 
         $after = (int) ProductVariant::query()->whereKey($variantId)->value('stock');
@@ -66,7 +69,7 @@ class Inventory
      */
     public function setStock(ProductVariant $variant, int $typed, ?int $seen, ?int $actorId, string $reason = 'seller_edit'): int
     {
-        return DB::transaction(function () use ($variant, $typed, $seen, $actorId, $reason) {
+        return TakeTurns::again(function () use ($variant, $typed, $seen, $actorId, $reason) {
             // The product row first, then the variant: the order checkout takes them in (products, then variants, by id). The other
             // way round, a restock racing with a sale deadlocks on PostgreSQL (the product total is written at the end of this transaction).
             DB::table('products')->where('id', $variant->product_id)->lockForUpdate()->value('id');

@@ -3,9 +3,9 @@
 namespace App\Services\Operator;
 
 use App\Models\User;
+use App\Support\TakeTurns;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -36,10 +36,10 @@ class OperatorAccess
             throw ValidationException::withMessages(['email' => 'Only a person with a verified e-mail address can be made an operator.']);
         }
 
-        DB::transaction(function () use ($target, $by, $reason) {
+        TakeTurns::again(function () use ($target, $by, $reason) {
             $target->forceFill(['is_platform_operator' => true])->save();
             $this->audit->record($by, 'operator.grant', $target, $reason);
-        });
+        }, $target);
 
         return $target->refresh();
     }
@@ -57,7 +57,7 @@ class OperatorAccess
             throw ValidationException::withMessages(['reason' => 'That person is not an operator.']);
         }
 
-        DB::transaction(function () use ($target, $by, $reason) {
+        TakeTurns::again(function () use ($target, $by, $reason) {
             // Lock the operator rows (PostgreSQL refuses FOR UPDATE with an aggregate, so the ids are read and counted here).
             if (User::query()->where('is_platform_operator', true)->lockForUpdate()->pluck('id')->count() <= 1) {
                 throw ValidationException::withMessages(['reason' => 'The last operator cannot be removed.']);
@@ -65,7 +65,7 @@ class OperatorAccess
 
             $target->forceFill(['is_platform_operator' => false])->save();
             $this->audit->record($by, 'operator.revoke', $target, $reason);
-        });
+        }, $target);
 
         return $target->refresh();
     }

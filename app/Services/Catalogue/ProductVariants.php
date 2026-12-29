@@ -8,8 +8,8 @@ use App\Models\Product;
 use App\Models\ProductOption;
 use App\Models\ProductVariant;
 use App\Support\Money;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -35,7 +35,7 @@ class ProductVariants
             throw ValidationException::withMessages(['options' => 'A product can have at most '.self::MAX_OPTIONS.' options.']);
         }
 
-        DB::transaction(function () use ($product, $options) {
+        TakeTurns::again(function () use ($product, $options) {
             Product::query()->lockForUpdate()->findOrFail($product->id);
 
             ProductOption::query()->where('product_id', $product->id)->delete();
@@ -71,7 +71,7 @@ class ProductVariants
             throw ValidationException::withMessages(['price' => 'Enter a price between 0 and 10,000,000.']);
         }
 
-        return DB::transaction(function () use ($product, $choices, $data) {
+        return TakeTurns::again(function () use ($product, $choices, $data) {
             Product::query()->lockForUpdate()->findOrFail($product->id);
 
             $key = ProductVariant::keyFor($choices);
@@ -126,7 +126,7 @@ class ProductVariants
 
     public function remove(ProductVariant $variant): void
     {
-        DB::transaction(function () use ($variant) {
+        TakeTurns::again(function () use ($variant) {
             $ordered = OrderItem::query()->where('variant_id', $variant->id)->exists();
 
             if ($ordered || $variant->is_default) {
@@ -136,7 +136,7 @@ class ProductVariants
             }
 
             app(VariantSync::class)->refreshProduct($variant->product_id);
-        });
+        }, $variant);
     }
 
     private function retireImplicitVariant(Product $product): void

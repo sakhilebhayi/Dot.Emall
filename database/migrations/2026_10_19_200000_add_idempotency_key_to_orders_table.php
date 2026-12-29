@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -24,9 +25,11 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->dropUnique('orders_user_id_idempotency_key_unique');
-            $table->dropColumn('idempotency_key');
+        ReferenceIndexes::keptFor(['orders'], function () {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->dropUnique('orders_user_id_idempotency_key_unique');
+                $table->dropColumn('idempotency_key');
+            });
         });
     }
 };

@@ -4,7 +4,7 @@ namespace App\Services\Guests;
 
 use App\Models\Order;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Support\TakeTurns;
 
 /**
  * Guest orders become the account's when the same, verified e-mail address signs in (D-9). Matching is on the verified
@@ -18,7 +18,7 @@ class GuestOrders
             return 0;
         }
 
-        return DB::transaction(function () use ($user) {
+        return TakeTurns::again(function () use ($user) {
             $ids = Order::query()
                 ->whereNull('user_id')
                 // guest_email is always stored lower-case (CheckoutService::placeAsGuest), so this is an exact match the index serves.

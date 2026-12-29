@@ -2,6 +2,7 @@
 
 namespace Tests\Concerns;
 
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -27,6 +28,12 @@ trait MigratesFromLegacySchema
             ->all();
 
         Artisan::call('migrate:fresh', ['--path' => $paths, '--force' => true]);
+    }
+
+    /** Whatever these tests leave behind, the next one starts from a whole and empty database. */
+    protected function tearDownMigratesFromLegacySchema(): void
+    {
+        RefreshDatabaseState::$migrated = false;
     }
 
     protected function migrateRest(): void

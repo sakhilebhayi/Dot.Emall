@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\OrderStatus;
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -173,23 +174,25 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('collection_products');
-        Schema::dropIfExists('collections');
-        Schema::dropIfExists('store_rating_aggregates');
-        Schema::dropIfExists('review_responses');
-        Schema::dropIfExists('review_votes');
-        Schema::dropIfExists('review_photos');
+        ReferenceIndexes::keptFor(['reviews'], function () {
+            Schema::dropIfExists('collection_products');
+            Schema::dropIfExists('collections');
+            Schema::dropIfExists('store_rating_aggregates');
+            Schema::dropIfExists('review_responses');
+            Schema::dropIfExists('review_votes');
+            Schema::dropIfExists('review_photos');
 
-        Schema::table('reviews', function (Blueprint $table) {
-            $table->dropUnique('reviews_order_item_unique');
-            $table->dropIndex('reviews_product_status_index');
-            $table->dropIndex('reviews_body_hash_index');
-            $table->dropConstrainedForeignId('moderated_by');
-            $table->dropColumn(['verified_purchase', 'order_item_id', 'status', 'held_reason', 'helpful_count', 'body_hash', 'edited_at', 'moderated_at']);
+            Schema::table('reviews', function (Blueprint $table) {
+                $table->dropUnique('reviews_order_item_unique');
+                $table->dropIndex('reviews_product_status_index');
+                $table->dropIndex('reviews_body_hash_index');
+                $table->dropConstrainedForeignId('moderated_by');
+                $table->dropColumn(['verified_purchase', 'order_item_id', 'status', 'held_reason', 'helpful_count', 'body_hash', 'edited_at', 'moderated_at']);
+            });
+
+            Schema::dropIfExists('content_reports');
+            Schema::dropIfExists('product_answers');
+            Schema::dropIfExists('product_questions');
         });
-
-        Schema::dropIfExists('content_reports');
-        Schema::dropIfExists('product_answers');
-        Schema::dropIfExists('product_questions');
     }
 };

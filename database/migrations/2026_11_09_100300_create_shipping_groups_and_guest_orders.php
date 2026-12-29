@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -149,26 +150,28 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('shipment_events');
-        Schema::dropIfExists('shipment_items');
-        Schema::dropIfExists('shipments');
+        ReferenceIndexes::keptFor(['orders', 'order_items'], function () {
+            Schema::dropIfExists('shipment_events');
+            Schema::dropIfExists('shipment_items');
+            Schema::dropIfExists('shipments');
 
-        Schema::table('order_items', fn (Blueprint $table) => $table->dropConstrainedForeignId('order_group_id'));
-        Schema::dropIfExists('order_groups');
+            Schema::table('order_items', fn (Blueprint $table) => $table->dropConstrainedForeignId('order_group_id'));
+            Schema::dropIfExists('order_groups');
 
-        Schema::table('promo_codes', fn (Blueprint $table) => $table->dropColumn('free_shipping'));
+            Schema::table('promo_codes', fn (Blueprint $table) => $table->dropColumn('free_shipping'));
 
-        Schema::table('orders', function (Blueprint $table) {
-            $table->dropUnique('orders_guest_idempotency_unique');
-            $table->dropIndex('orders_guest_email_index');
-            $table->dropIndex('orders_guest_token_index');
-            $table->dropColumn([
-                'delivery_total', 'vat_total', 'promo_free_shipping', 'shipping_snapshot', 'guest_email',
-                'guest_token_hash', 'guest_token_version', 'guest_token_expires_at', 'guest_attached_at', 'delivered_at',
-            ]);
+            Schema::table('orders', function (Blueprint $table) {
+                $table->dropUnique('orders_guest_idempotency_unique');
+                $table->dropIndex('orders_guest_email_index');
+                $table->dropIndex('orders_guest_token_index');
+                $table->dropColumn([
+                    'delivery_total', 'vat_total', 'promo_free_shipping', 'shipping_snapshot', 'guest_email',
+                    'guest_token_hash', 'guest_token_version', 'guest_token_expires_at', 'guest_attached_at', 'delivered_at',
+                ]);
+            });
+
+            Schema::dropIfExists('shipping_method_regions');
+            Schema::dropIfExists('shipping_methods');
         });
-
-        Schema::dropIfExists('shipping_method_regions');
-        Schema::dropIfExists('shipping_methods');
     }
 };

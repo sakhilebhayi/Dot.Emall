@@ -387,9 +387,21 @@ jobs:
             local DBC FILE OUT
             DBC="$(envval DB_CONNECTION)"
             [ -n "$DBC" ] || DBC=sqlite
-            if [ "$DBC" != "sqlite" ]; then
-              echo "== Database is '$DBC', not SQLite: no snapshot taken here; take a database dump before deploying (docs/deployment.md)."
+            if [ "$DBC" = "mysql" ] || [ "$DBC" = "mariadb" ]; then
+              # A whole, checked copy, made by the script of the release being deployed (the folder still holds the old code here).
+              OUT="$HOME/dot-emall-db-$MODE-$STAMP.sql.gz"
+              if ! ( umask 077; git show "$DEPLOY_SHA:scripts/deploy/mariadb-copy.php" | DEPLOY_PATH="$DEPLOY_PATH" OUT="$OUT" $PHP ); then
+                rm -f "$OUT"
+                abort_unchanged "The database restore point could not be taken (see the line above)."
+              fi
+              chmod 600 "$OUT"
+              SNAPSHOT="$OUT"
+              ls -1t "$HOME"/dot-emall-db-*.sql.gz | tail -n +4 | xargs -r rm -f
+              echo "== Database restore point: ~/${OUT#"$HOME"/} ($(du -h "$OUT" | cut -f1))  [restore: docs/deployment.md]"
               return 0
+            fi
+            if [ "$DBC" != "sqlite" ]; then
+              abort_unchanged "Database is '$DBC': this workflow can only copy SQLite and MariaDB."
             fi
             FILE="$(envval DB_DATABASE)"
             [ -n "$FILE" ] || FILE="database/database.sqlite"

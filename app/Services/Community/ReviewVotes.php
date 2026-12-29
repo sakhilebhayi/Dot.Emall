@@ -5,6 +5,7 @@ namespace App\Services\Community;
 use App\Models\Review;
 use App\Models\ReviewVote;
 use App\Models\User;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -26,7 +27,7 @@ class ReviewVotes
             throw ValidationException::withMessages(['vote' => 'This review is not available.']);
         }
 
-        $voted = DB::transaction(function () use ($user, $review) {
+        $voted = TakeTurns::on($review, function () use ($user, $review) {
             $existing = ReviewVote::query()->where('review_id', $review->id)->where('user_id', $user->id)->first();
 
             if ($existing) {
@@ -39,7 +40,8 @@ class ReviewVotes
                 $voted = true;
             }
 
-            $review->forceFill(['helpful_count' => ReviewVote::query()->where('review_id', $review->id)->count()])->save();
+            // Read again first: a number that is already right on this copy but not in the table would not be saved.
+            $review->refresh()->forceFill(['helpful_count' => ReviewVote::query()->where('review_id', $review->id)->count()])->save();
 
             return $voted;
         });

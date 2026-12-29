@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Notifications\OrderNotifier;
 use App\Services\Paystack\PaymentGatewayException;
 use App\Services\Paystack\PaystackClient;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -406,7 +407,8 @@ class RefundService
 
     private function markProcessed(Refund $refund, ?User $operator = null, ?string $note = null): void
     {
-        DB::transaction(function () use ($refund, $operator, $note) {
+        TakeTurns::again(function () use ($refund, $operator, $note) {
+            Order::query()->lockForUpdate()->find($refund->order_id);
             $locked = Refund::query()->lockForUpdate()->findOrFail($refund->id);
 
             if ($locked->status === RefundStatus::Refunded) {
@@ -436,16 +438,18 @@ class RefundService
 
     private function markFailed(Refund $refund): void
     {
-        $refund->refresh();
+        TakeTurns::on($refund, function () use ($refund) {
+            $refund->refresh();
 
-        if ($refund->status === RefundStatus::Refunded) {
-            return;
-        }
+            if ($refund->status === RefundStatus::Refunded) {
+                return;
+            }
 
-        $refund->forceFill([
-            'status' => RefundStatus::Failed,
-            'last_error' => 'Paystack reported that the refund failed. Refund it in the Paystack dashboard.',
-        ])->save();
+            $refund->forceFill([
+                'status' => RefundStatus::Failed,
+                'last_error' => 'Paystack reported that the refund failed. Refund it in the Paystack dashboard.',
+            ])->save();
+        }, $refund);
     }
 
     /**

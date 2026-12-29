@@ -120,6 +120,8 @@ php artisan up
 
 Restore the code to the matching release too (the snapshot holds the schema of the release **before** the run): either `git reset --hard <previous sha>` (the log's `== Current release:` line) or the tarball (`tar xzf ~/dot-emall-<...>.tgz -C ~/emall.infodot.co.za/emall`), then `composer install --no-dev` and rebuild the caches (`php artisan config:cache`, `route:cache`, `view:cache`, `event:cache`). Anything written between the snapshot and the restore is lost, which is why the snapshot is taken with the site down. The nightly encrypted copy (InfoDot `backups.yml`, also through SQLite's online-backup API) is the other restore point; it can be up to a day old.
 
+On MariaDB the restore point is `~/dot-emall-db-<mode>-<UTC time>.sql.gz`, made with `mariadb-dump` and checked for every table before the deploy goes on. To restore: `php artisan down`, `gunzip -c <copy> | mariadb <database>`, `php artisan up`.
+
 On PostgreSQL there is no automatic database restore point: take a `pg_dump` first. Host-only migration files found at deploy time are moved to `~/dot-emall-quarantine-<time>/`, never deleted.
 
 ## Reading the log

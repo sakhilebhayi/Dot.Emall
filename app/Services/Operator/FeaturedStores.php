@@ -5,8 +5,8 @@ namespace App\Services\Operator;
 use App\Models\FeaturedStore;
 use App\Models\Store;
 use App\Models\User;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -42,7 +42,7 @@ class FeaturedStores
             throw ValidationException::withMessages(['store_id' => 'Up to '.self::LIMIT.' stores can be featured. Remove one first.']);
         }
 
-        return DB::transaction(function () use ($store, $operator, $note) {
+        return TakeTurns::again(function () use ($store, $operator, $note) {
             $row = FeaturedStore::query()->firstOrCreate(['store_id' => $store->id], ['position' => (int) FeaturedStore::query()->max('position') + 1, 'note' => $note ? mb_substr(trim($note), 0, 190) : null, 'added_by' => $operator->id]);
             $this->audit->record($operator, 'featured.add', $store, $note);
 
@@ -52,7 +52,7 @@ class FeaturedStores
 
     public function remove(Store $store, User $operator): void
     {
-        DB::transaction(function () use ($store, $operator) {
+        TakeTurns::again(function () use ($store, $operator) {
             FeaturedStore::query()->where('store_id', $store->id)->delete();
             $this->audit->record($operator, 'featured.remove', $store);
         });

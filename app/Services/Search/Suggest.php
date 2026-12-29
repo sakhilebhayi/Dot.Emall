@@ -4,6 +4,7 @@ namespace App\Services\Search;
 
 use App\Services\Discovery\SearchLog;
 use App\Support\Actor;
+use App\Support\Sql;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -58,7 +59,7 @@ class Suggest
         $terms = DB::table('search_terms')->where('kind', 'category');
 
         foreach ($words as $word) {
-            $terms->whereRaw("(' ' || term) LIKE ? ESCAPE '\\'", ['% '.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word).'%']);
+            $terms->whereRaw(Sql::join("' '", 'term')." LIKE ? ESCAPE '!'", ['% '.Sql::escapeLike($word).'%']);
         }
 
         $ids = $terms->limit((int) config('discovery.suggest.categories', 3))->pluck('ref_id')->map(fn ($id) => (int) $id)->all();
@@ -89,7 +90,7 @@ class Suggest
         $terms = DB::table('search_terms')->where('kind', 'brand');
 
         foreach ($words as $word) {
-            $terms->whereRaw("(' ' || term) LIKE ? ESCAPE '\\'", ['% '.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word).'%']);
+            $terms->whereRaw(Sql::join("' '", 'term')." LIKE ? ESCAPE '!'", ['% '.Sql::escapeLike($word).'%']);
         }
 
         $names = $terms->limit((int) config('discovery.suggest.brands', 3))->pluck('term')->all();

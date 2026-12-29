@@ -1,0 +1,185 @@
+name: MariaDB rehearsal
+
+# Runs the whole test suite on MariaDB, and rehearses moving the data from SQLite to MariaDB. Nothing here touches the live site: the database is
+# made for the run, filled with made-up data and thrown away. Production still runs on SQLite.
+#
+# The database starts with the live server's version and defaults (latin1 text, not strict), so that a setting the application forgets to make
+# shows up here first. The live server runs on UTC; this one runs on London time on purpose, so that times cannot depend on that.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DB_HOST: 127.0.0.1
+  DB_PORT: '3306'
+  DB_USERNAME: root
+  DB_PASSWORD: ''
+
+jobs:
+  tests:
+    name: PHP tests on MariaDB 11.4 (${{ matrix.part }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+          extensions: mbstring, intl, sqlite3, pdo_sqlite, pdo_mysql, bcmath, gd, zip, xml, fileinfo, curl, exif, sodium
+      - name: Start MariaDB with the live server's defaults
+        run: |
+          docker run -d --name mariadb -p 3306:3306 -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_ROOT_HOST=% -e TZ=Europe/London mariadb:11.4 \
+            --character-set-server=latin1 --collation-server=latin1_swedish_ci --sql-mode=NO_ENGINE_SUBSTITUTION --innodb-buffer-pool-size=478M
+          for _ in $(seq 1 60); do docker exec mariadb mariadb -h127.0.0.1 -uroot -e 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -e "select version(), @@time_zone, @@system_time_zone, @@sql_mode, @@character_set_server; create database dotemall; create database testing"
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build the pages
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      # phpunit.xml names SQLite. This makes a second file that differs only in the database.
+      - name: Tests
+        run: |
+          sed -e 's|name="DB_CONNECTION" value="sqlite"|name="DB_CONNECTION" value="mysql"|' -e 's|name="DB_DATABASE" value=":memory:"|name="DB_DATABASE" value="testing"|' phpunit.xml > phpunit.mariadb.xml
+          [ "$(diff phpunit.xml phpunit.mariadb.xml | grep -c '^>')" = 2 ]
+          # Every test file belongs to exactly one part: every third file of the sorted list.
+          mapfile -t FILES < <(find tests/Unit tests/Feature packages/*/tests -name '*Test.php' | LC_ALL=C sort | awk 'NR % 3 == ${{ matrix.part }} - 1')
+          echo "${#FILES[@]} files"
+          vendor/bin/phpunit --configuration=phpunit.mariadb.xml --colors=never "${FILES[@]}"
+          # A suite that quietly ran on SQLite would leave this database empty.
+          MADE=$(docker exec mariadb mariadb -h127.0.0.1 -uroot -N -e "select count(*) from information_schema.tables where table_schema = 'testing'"); echo "$MADE tables made in MariaDB"; [ "$MADE" -ge 60 ]
+
+  move:
+    name: Move SQLite data to MariaDB and compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE: ${{ github.workspace }}/database/database.sqlite
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+          extensions: mbstring, intl, sqlite3, pdo_sqlite, pdo_mysql, bcmath, gd, zip, xml, fileinfo, curl, exif, sodium
+      - name: Start MariaDB with the live server's defaults
+        run: |
+          docker run -d --name mariadb -p 3306:3306 -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_ROOT_HOST=% -e TZ=Europe/London mariadb:11.4 \
+            --character-set-server=latin1 --collation-server=latin1_swedish_ci --sql-mode=NO_ENGINE_SUBSTITUTION --innodb-buffer-pool-size=478M
+          for _ in $(seq 1 60); do docker exec mariadb mariadb -h127.0.0.1 -uroot -e 'select 1' >/dev/null 2>&1 && break; sleep 1; done
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -e "create database dotemall"
+      # The runner's own tool is Oracle's and cannot read MariaDB. The live server has mariadb-dump 11.4, so the backup is made with that here too.
+      - name: The live server's dump tool
+        run: |
+          printf '#!/bin/sh\nexec docker run --rm --network host -v /home:/home -v /tmp:/tmp mariadb:11.4 mariadb-dump "$@"\n' | sudo tee /usr/local/bin/mariadb-dump
+          sudo chmod 755 /usr/local/bin/mariadb-dump
+          mariadb-dump --version
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: A SQLite database with demonstration data
+        run: |
+          sed -e 's|^DB_CONNECTION=.*|DB_CONNECTION=sqlite|' -e "s|^DB_DATABASE=.*|DB_DATABASE=$SOURCE|" .env.example > .env
+          php artisan key:generate
+          touch "$SOURCE"
+          php artisan migrate --force > /dev/null
+          php artisan emall:demo-seed > /dev/null
+          APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE="$SOURCE" php tests/fixtures/emall-race.php > /dev/null || true   # the script's own shops, listings and orders
+          # Letters outside latin1, a time that British summer time skips, and an hour it repeats.
+          php -r '$d = new PDO("sqlite:".getenv("SOURCE")); $d->exec("update users set name = \x27Zoë Đặng 名前 😀\x27, created_at = \x272026-03-29 01:30:00\x27, updated_at = \x272026-10-25 01:30:00\x27 where id = (select min(id) from users)");'
+          php tests/fixtures/fill-empty-tables.php "$SOURCE"
+          sha256sum "$SOURCE" | tee before.sum
+      - name: The same tables in MariaDB
+        run: DB_CONNECTION=mysql DB_DATABASE=dotemall php artisan migrate --force
+      # Table and column names only. scripts/database/check-sqlite-fits.php compares a SQLite database with this list.
+      - name: The rules of the tables, as MariaDB made them
+        run: |
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -N -B -e "
+            select 'RULE', 'column', table_name, column_name, column_type, is_nullable, ifnull(collation_name, '') from information_schema.columns where table_schema = 'dotemall' order by table_name, ordinal_position;
+            select 'RULE', 'json', table_name, constraint_name from information_schema.check_constraints where constraint_schema = 'dotemall' and check_clause like 'json_valid%';
+            select 'RULE', 'unique', table_name, index_name, group_concat(column_name order by seq_in_index) from information_schema.statistics where table_schema = 'dotemall' and non_unique = 0 group by table_name, index_name;" | tee rules.tsv
+          php scripts/database/check-sqlite-fits.php "$SOURCE" < rules.tsv
+      - name: Copy and compare
+        run: |
+          time DB_DATABASE=dotemall php scripts/database/copy-sqlite-to-mariadb.php
+          sha256sum -c before.sum
+      - name: The comparison notices a changed row, and a second copy is refused
+        run: |
+          docker exec mariadb mariadb -h127.0.0.1 -uroot dotemall -e "start transaction; update users set name = concat(name, '.') order by id limit 1; commit"
+          if DB_DATABASE=dotemall php scripts/database/copy-sqlite-to-mariadb.php --verify; then echo "::error::a changed row was not noticed"; exit 1; fi
+          if DB_DATABASE=dotemall php scripts/database/copy-sqlite-to-mariadb.php; then echo "::error::copied over existing rows"; exit 1; fi
+          docker exec mariadb mariadb -h127.0.0.1 -uroot dotemall -e "update users set name = left(name, char_length(name) - 1) order by id limit 1"
+      - name: The application reads what was moved
+        run: |
+          read_it() { php artisan tinker --execute 'echo json_encode([App\Models\User::count(), App\Models\Order::orderBy("id")->get()->map(fn ($o) => [$o->total, $o->status->value, $o->payment_status->value, $o->shipping_snapshot])->all(), App\Models\ProductVariant::orderBy("id")->get()->map(fn ($v) => [$v->price, $v->stock, $v->options])->all(), (int) App\Models\LedgerEntry::sum("net_cents"), (int) Illuminate\Support\Facades\DB::table("stock_movements")->sum("delta"), App\Models\User::orderBy("id")->first()->name, (string) App\Models\User::orderBy("id")->first()->created_at, (string) App\Models\User::orderBy("id")->first()->updated_at]);'; }
+          A="$(read_it)"; B="$(DB_CONNECTION=mysql DB_DATABASE=dotemall read_it)"
+          echo "SQLite:  ${A:0:250}"; echo "MariaDB: ${B:0:250}"
+          printf '%s' "$A" > before.json; printf '%s' "$B" > after.json; php tests/fixtures/same-answer.php before.json after.json
+          [[ "$B" == *2026-03-29* ]]
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -N -e "select table_name, engine, table_collation from information_schema.tables where table_schema = 'dotemall' and (engine <> 'InnoDB' or table_collation <> 'utf8mb4_unicode_ci')" | tee odd.txt
+          [ ! -s odd.txt ]
+      - name: Six people change the same thing at once
+        if: ${{ !cancelled() }}
+        run: APP_ENV=testing DB_CONNECTION=mysql DB_DATABASE=dotemall php tests/fixtures/emall-race.php
+      - name: The same on SQLite, where the site is today
+        if: ${{ !cancelled() }}
+        run: |
+          touch "$PWD/database/race.sqlite"; export DB_CONNECTION=sqlite DB_DATABASE="$PWD/database/race.sqlite"
+          php artisan migrate --force > /dev/null && APP_ENV=testing php tests/fixtures/emall-race.php
+      - name: The set-up can be undone and made again
+        if: ${{ !cancelled() }}
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: testing
+        run: |
+          docker exec mariadb mariadb -h127.0.0.1 -uroot -e "create database if not exists testing"
+          php artisan migrate --force > /dev/null && php artisan migrate:reset --force && php artisan migrate --force > /dev/null && echo "UNDONE AND MADE AGAIN"
+      - name: Back up, lose everything, restore, and compare every table
+        if: ${{ !cancelled() }}
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: dotemall
+        run: |
+          sql() { docker exec -i mariadb mariadb -h127.0.0.1 -uroot --default-character-set=utf8mb4 "$@"; }
+          sums() { for t in $(sql -N -e "select table_name from information_schema.tables where table_schema = 'dotemall' order by 1"); do sql -N dotemall -e "checksum table \`$t\`"; done; }
+          keys() { sql -N -e "select count(*) from information_schema.referential_constraints where constraint_schema = 'dotemall'"; }
+          sums > before.txt; keys > keys-before.txt
+          [ "$(wc -l < before.txt)" -ge 60 ]
+          # The deploy's own copy step, lifted out of deploy.yml word for word.
+          printf "DB_CONNECTION='mysql'\nDB_HOST='127.0.0.1'\nDB_PORT='3306'\nDB_DATABASE='dotemall'\nDB_USERNAME='root'\nDB_PASSWORD=''\n" > .env.db   # quoted, as the move writes them
+          grep -v '^DB_' .env > .env.rest; cat .env.rest .env.db > .env
+          { echo 'set -euo pipefail'; echo 'PHP=php MODE=test STAMP=$1 DEPLOY_PATH=$PWD DEPLOY_SHA=HEAD; cd "$DEPLOY_PATH"'; grep -E '^          envval\(\)' .github/workflows/deploy.yml | sed 's/^          //'; echo 'abort_unchanged() { echo "$1"; exit 1; }'; sed -n '/^          sqlite_snapshot() {/,/^          }/p' .github/workflows/deploy.yml | sed 's/^          //'; echo 'sqlite_snapshot'; } > copy.sh
+          [ "$(wc -l < copy.sh)" -gt 20 ]
+          env -u DB_CONNECTION -u DB_DATABASE -u DB_HOST -u DB_PORT -u DB_USERNAME -u DB_PASSWORD bash copy.sh one
+          COPY="$HOME/dot-emall-db-test-one.sql.gz"; [ "$(stat -c %a "$COPY")" = 600 ]
+          if DB_USERNAME=nobody bash copy.sh two; then echo "::error::a failed copy said it succeeded"; exit 1; fi
+          [ ! -e "$HOME/dot-emall-db-test-two.sql.gz" ]
+          cp .env .env.good; sed -i "s/^DB_CONNECTION=.*/DB_CONNECTION='pgsql'/" .env
+          if env -u DB_CONNECTION bash copy.sh three; then echo "::error::a deploy went on without a copy"; exit 1; fi
+          cp .env.good .env; echo "NO COPY, NO DEPLOY"
+          sql -e "drop database dotemall; create database dotemall"
+          if php artisan migrate:status >/dev/null 2>&1; then echo "::error::the database was not lost"; exit 1; fi
+          gunzip -c "$COPY" | sql dotemall
+          sums > after.txt; keys > keys-after.txt
+          diff before.txt after.txt
+          diff keys-before.txt keys-after.txt
+          echo "RESTORED: $(wc -l < after.txt) tables the same, $(cat keys-after.txt) references"
+          php artisan migrate:status --pending
+          php artisan tinker --execute 'echo "The application reads ", App\Models\User::count(), " people", PHP_EOL;'

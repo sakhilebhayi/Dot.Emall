@@ -12,10 +12,10 @@ use App\Services\Community\ReviewIntegrity;
 use App\Services\Community\ReviewPhotos;
 use App\Services\Community\StoreMembers;
 use App\Services\Community\StoreRatings;
+use App\Support\TakeTurns;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -92,7 +92,7 @@ class ReviewService
         $this->photos->validate($photos);
 
         try {
-            $review = DB::transaction(function () use ($user, $product, $rating, $body) {
+            $review = TakeTurns::again(function () use ($user, $product, $rating, $body) {
                 Product::query()->withTrashed()->lockForUpdate()->findOrFail($product->id);
 
                 if ($this->hasReviewed($user, $product)) {
@@ -144,7 +144,7 @@ class ReviewService
             throw ValidationException::withMessages(['rating' => 'A review can be edited for '.config('discovery.reviews.edit_window_days', 30).' days after it is posted.']);
         }
 
-        DB::transaction(function () use ($review, $rating, $body) {
+        TakeTurns::again(function () use ($review, $rating, $body) {
             Product::query()->withTrashed()->lockForUpdate()->find($review->product_id);
             $review->refresh();
 
@@ -163,7 +163,7 @@ class ReviewService
             if ($product = Product::withTrashed()->find($review->product_id)) {
                 $this->refreshAggregate($product);
             }
-        });
+        }, $review);
 
         return $review->refresh();
     }
@@ -186,7 +186,7 @@ class ReviewService
             throw ValidationException::withMessages(['status' => 'A review is released or removed.']);
         }
 
-        DB::transaction(function () use ($review, $status, $operator) {
+        TakeTurns::again(function () use ($review, $status, $operator) {
             Product::query()->withTrashed()->lockForUpdate()->find($review->product_id);
 
             $review->forceFill([
@@ -199,14 +199,14 @@ class ReviewService
             if ($product = Product::withTrashed()->find($review->product_id)) {
                 $this->refreshAggregate($product);
             }
-        });
+        }, $review);
 
         return $review->refresh();
     }
 
     public function delete(Review $review): void
     {
-        DB::transaction(function () use ($review) {
+        TakeTurns::again(function () use ($review) {
             Product::query()->withTrashed()->lockForUpdate()->find($review->product_id);
 
             $review->delete();
@@ -214,7 +214,7 @@ class ReviewService
             if ($product = Product::withTrashed()->find($review->product_id)) {
                 $this->refreshAggregate($product);
             }
-        });
+        }, $review);
     }
 
     /** Recomputes one product's stored rating, and its store's, from PUBLISHED reviews. */

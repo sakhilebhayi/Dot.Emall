@@ -14,6 +14,7 @@ use App\Models\StoreCommissionOverride;
 use App\Models\User;
 use App\Services\Notifications\OrderNotifier;
 use App\Support\Shop;
+use App\Support\TakeTurns;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -75,7 +76,7 @@ class LedgerService
             $commission = (int) round($itemsNet * $percent / 100);
 
             try {
-                DB::transaction(fn () => LedgerEntry::create([
+                TakeTurns::again(fn () => LedgerEntry::create([
                     'order_group_id' => $group->id,
                     'order_id' => $order->id,
                     'seller_id' => $group->seller_id,
@@ -284,7 +285,7 @@ class LedgerService
             return $write();
         }
 
-        return DB::transaction(function () use ($entry, $write): int {
+        return TakeTurns::again(function () use ($entry, $write): int {
             Order::query()->whereKey($entry->order_id)->lockForUpdate()->value('id');
 
             return $write();

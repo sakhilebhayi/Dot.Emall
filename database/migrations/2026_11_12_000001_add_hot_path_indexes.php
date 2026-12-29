@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ReferenceIndexes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -40,10 +41,12 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (self::INDEXES as $name => [$table]) {
-            if (Schema::hasTable($table) && Schema::hasIndex($table, $name)) {
-                Schema::table($table, fn (Blueprint $t) => $t->dropIndex($name));
+        ReferenceIndexes::keptFor(array_unique(array_column(self::INDEXES, 0)), function () {
+            foreach (self::INDEXES as $name => [$table]) {
+                if (Schema::hasTable($table) && Schema::hasIndex($table, $name)) {
+                    Schema::table($table, fn (Blueprint $t) => $t->dropIndex($name));
+                }
             }
-        }
+        });
     }
 };

@@ -2,6 +2,7 @@
 
 namespace App\Services\Search;
 
+use App\Support\Sql;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -66,7 +67,7 @@ class PortableSearch extends AbstractSearch
             $all = [];
 
             foreach ($words as $word) {
-                $all[] = "(' ' || {$column}) LIKE ? ESCAPE '\\'";
+                $all[] = Sql::join("' '", $column)." LIKE ? ESCAPE '!'";
                 $bindings[] = '% '.$this->likeEscape($word).'%';
             }
 
@@ -87,10 +88,10 @@ class PortableSearch extends AbstractSearch
         $query = $this->base();
 
         foreach ($words as $word) {
-            $query->whereRaw("(' ' || d.title_n) LIKE ? ESCAPE '\\'", ['% '.$this->likeEscape($word).'%']);
+            $query->whereRaw(Sql::join("' '", 'd.title_n')." LIKE ? ESCAPE '!'", ['% '.$this->likeEscape($word).'%']);
         }
 
-        return $this->suggestRows($query->orderByRaw('CASE WHEN d.title_n LIKE ? ESCAPE \'\\\' THEN 0 ELSE 1 END, CASE WHEN p.stock > 0 THEN 0 ELSE 1 END, d.sold_count DESC, p.id DESC', [$this->likeEscape($words[0]).'%']), $limit);
+        return $this->suggestRows($query->orderByRaw('CASE WHEN d.title_n LIKE ? ESCAPE \'!\' THEN 0 ELSE 1 END, CASE WHEN p.stock > 0 THEN 0 ELSE 1 END, d.sold_count DESC, p.id DESC', [$this->likeEscape($words[0]).'%']), $limit);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Services\Search;
 use App\Contracts\CategoryTree;
 use App\Models\Product;
 use App\Support\Shop;
+use App\Support\Sql;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -323,7 +324,7 @@ abstract class AbstractSearch implements SearchEngine
             $parts[] = $sql;
             array_push($bindings, ...$b);
 
-            $parts[] = 'CASE WHEN d.title_n = ? THEN 6 WHEN d.title_n LIKE ? THEN 3 ELSE 0 END';
+            $parts[] = 'CASE WHEN d.title_n = ? THEN 6 WHEN d.title_n LIKE ? ESCAPE \'!\' THEN 3 ELSE 0 END';
             array_push($bindings, $normalised, $this->likeEscape($normalised).'%');
         }
 
@@ -337,7 +338,7 @@ abstract class AbstractSearch implements SearchEngine
 
     protected function likeEscape(string $value): string
     {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+        return Sql::escapeLike($value);
     }
 
     /**

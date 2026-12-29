@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Catalogue\Inventory;
 use App\Services\Ledger\LedgerService;
 use App\Services\Notifications\OrderNotifier;
+use App\Support\TakeTurns;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -60,7 +61,7 @@ class OrderLifecycle
     {
         $changed = false;
 
-        $line = DB::transaction(function () use ($item, $actor, $note, $role, &$changed) {
+        $line = TakeTurns::again(function () use ($item, $actor, $note, $role, &$changed) {
             $order = Order::query()->lockForUpdate()->findOrFail($item->order_id);
             $line = OrderItem::query()->lockForUpdate()->findOrFail($item->id);
 
@@ -99,7 +100,7 @@ class OrderLifecycle
      */
     public function cancelUnpaidOrder(Order $order): bool
     {
-        return DB::transaction(function () use ($order) {
+        return TakeTurns::again(function () use ($order) {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             if (! $locked->requires_payment
@@ -170,7 +171,7 @@ class OrderLifecycle
             return $this->cancelItem($item, $actor, $note, $role);
         }
 
-        $line = DB::transaction(function () use ($item, $to, $actor, $note, $role) {
+        $line = TakeTurns::again(function () use ($item, $to, $actor, $note, $role) {
             $order = Order::query()->lockForUpdate()->findOrFail($item->order_id);
             $line = OrderItem::query()->lockForUpdate()->findOrFail($item->id);
 
@@ -230,7 +231,7 @@ class OrderLifecycle
      */
     public function markRefunded(OrderItem $item, ?User $actor, string $note): OrderItem
     {
-        return DB::transaction(function () use ($item, $actor, $note) {
+        return TakeTurns::again(function () use ($item, $actor, $note) {
             $order = Order::query()->lockForUpdate()->findOrFail($item->order_id);
             $line = OrderItem::query()->lockForUpdate()->findOrFail($item->id);
 

@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\Community\StoreMembers;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -94,7 +95,7 @@ class CartManager
             return;
         }
 
-        DB::transaction(function () use ($user, $variant, $product, $quantity) {
+        TakeTurns::again(function () use ($user, $variant, $product, $quantity) {
             // "Insert unless it is there" instead of insert-and-catch: one line per buyer and variant is a unique index, a
             // double click sends two requests that both found no line, and PostgreSQL poisons a transaction on a unique
             // violation (ON CONFLICT DO NOTHING does not).

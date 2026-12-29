@@ -47,6 +47,10 @@ class LegacyCheckoutSafetyMigrationsTest extends TestCase
 
     public function test_two_legacy_codes_in_one_store_that_differ_only_by_case_are_not_merged_or_lost(): void
     {
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->markTestSkipped('MariaDB compares without capitals, so two such codes cannot exist there.');
+        }
+
         // Possible only if rows were inserted by hand: the controller always upper-cased.
         $this->migrateUpTo('2026_10_19_200000');
         $store = $this->insertStore($this->insertUser());

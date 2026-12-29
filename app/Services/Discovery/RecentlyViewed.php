@@ -4,6 +4,7 @@ namespace App\Services\Discovery;
 
 use App\Models\Product;
 use App\Support\Actor;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -80,7 +81,7 @@ class RecentlyViewed
         $to = Actor::hashForUser($userId);
         $moved = 0;
 
-        DB::transaction(function () use ($from, $to, &$moved) {
+        TakeTurns::again(function () use ($from, $to, &$moved) {
             foreach (DB::table('product_views')->where('actor_hash', $from)->get() as $row) {
                 $existing = DB::table('product_views')->where('actor_hash', $to)->where('product_id', $row->product_id)->first();
 

@@ -3,6 +3,7 @@
 namespace App\Services\Shipping;
 
 use App\Enums\OrderStatus;
+use App\Models\Order;
 use App\Models\OrderGroup;
 use App\Models\OrderItem;
 use App\Models\Shipment;
@@ -10,9 +11,9 @@ use App\Models\ShipmentEvent;
 use App\Models\User;
 use App\Services\Notifications\OrderNotifier;
 use App\Services\OrderLifecycle;
+use App\Support\TakeTurns;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -46,7 +47,10 @@ class ShipmentService
 
         $tracking = $this->tracking($data);
 
-        $shipment = DB::transaction(function () use ($group, $seller, $data, $tracking) {
+        $shipment = TakeTurns::again(function () use ($group, $seller, $data, $tracking) {
+            // The order first: pressed twice, the second finds nothing left to ship.
+            Order::query()->lockForUpdate()->findOrFail($group->order_id);
+
             $lines = OrderItem::query()->where('order_group_id', $group->id)
                 ->whereIn('status', [OrderStatus::Pending->value, OrderStatus::Processing->value])
                 ->when(! empty($data['order_item_ids']), fn ($q) => $q->whereIn('id', $data['order_item_ids']))

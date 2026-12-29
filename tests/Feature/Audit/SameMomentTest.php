@@ -3,8 +3,18 @@
 namespace Tests\Feature\Audit;
 
 use App\Actions\Ecosystem\ProvisionUserFromInfoDot;
+use App\Enums\RefundStatus;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Refund;
+use App\Models\Review;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Catalogue\ProductVariants;
+use App\Services\Community\ReviewVotes;
+use App\Services\RefundService;
 use App\Services\Stores\StoreOnboarding;
 use App\Support\TakeTurns;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +44,17 @@ class SameMomentTest extends TestCase
         $this->assertSame(1, Store::where('owner_id', $owner->id)->count());
     }
 
+    public function test_a_vote_counts_the_votes_in_the_table_and_not_an_old_copy(): void
+    {
+        $review = Review::factory()->create(['status' => Review::PUBLISHED]);
+        $old = Review::findOrFail($review->id);
+        [$one, $two] = User::factory()->count(2)->create()->all();
+
+        app(ReviewVotes::class)->toggle($one, $review);
+        app(ReviewVotes::class)->toggle($two, $old);
+        $this->assertSame(2, $review->fresh()->helpful_count);
+    }
+
     public function test_a_new_person_signing_in_on_two_screens_gets_one_account(): void
     {
         $uuid = (string) Str::uuid();
@@ -41,6 +62,28 @@ class SameMomentTest extends TestCase
 
         $this->assertTrue($first->is(app(ProvisionUserFromInfoDot::class)->create('new@example.test', 'New Person', $uuid)));
         $this->assertThrows(fn () => app(ProvisionUserFromInfoDot::class)->create('new@example.test', 'Someone else', (string) Str::uuid()), QueryException::class);
+    }
+
+    public function test_a_refund_that_was_paid_out_is_not_called_failed_afterwards(): void
+    {
+        $order = Order::factory()->create();
+        $payment = Payment::create(['order_id' => $order->id, 'provider' => 'paystack', 'reference' => 'R1', 'amount_cents' => 5000, 'currency' => 'ZAR', 'status' => 'success']);
+        Refund::create(['payment_id' => $payment->id, 'order_id' => $order->id, 'amount_cents' => 5000, 'currency' => 'ZAR', 'status' => RefundStatus::Submitted, 'kind' => 'return', 'reason' => 'Returned', 'provider_refund_id' => '77']);
+
+        app(RefundService::class)->handleRefundEvent('refund.processed', ['id' => '77']);
+        app(RefundService::class)->handleRefundEvent('refund.failed', ['id' => '77']);
+        $this->assertSame(RefundStatus::Refunded, Refund::firstOrFail()->status);
+    }
+
+    public function test_choices_that_differ_by_an_accent_are_two_choices(): void
+    {
+        $product = Product::factory()->create();
+        $variants = app(ProductVariants::class);
+        $variants->defineOptions($product, ['Colour' => ['Rose', 'Rosé']]);
+        $variants->saveVariant($product, ['Colour' => 'Rose'], ['price' => 10, 'stock' => 1]);
+        $variants->saveVariant($product, ['Colour' => 'Rosé'], ['price' => 12, 'stock' => 1]);
+
+        $this->assertSame(2, ProductVariant::where('product_id', $product->id)->whereNotNull('options')->count());
     }
 
     /** On a database of its own: inside another transaction, as every other test here is, nothing is tried again. */
@@ -79,5 +122,14 @@ class SameMomentTest extends TestCase
             DB::setDefaultConnection($default);
             DB::purge('turns');
         }
+    }
+
+    public function test_the_database_runs_with_the_settings_changes_need(): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            $this->markTestSkipped('The command checks SQLite and MariaDB only.');
+        }
+
+        $this->artisan('emall:db-check')->expectsOutputToContain('ok:')->assertSuccessful();
     }
 }
