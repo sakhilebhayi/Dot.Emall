@@ -7,6 +7,7 @@ use App\Models\Store;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\Addresses\AddressRules;
+use App\Support\TakeTurns;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
@@ -60,12 +61,13 @@ class StoreOnboarding
 
         $review = (bool) config('emall.seller.requires_review');
 
-        return Store::create(array_merge($this->fields($clean), [
+        // Pressed twice, the second answer is the shop the first one opened: one shop per owner.
+        return TakeTurns::on($owner, fn () => Store::query()->where('owner_id', $owner->id)->first() ?? Store::create(array_merge($this->fields($clean), [
             'owner_id' => $owner->id,
             'slug' => Str::slug($clean['name']).'-'.Str::random(6),
             'status' => $review ? StoreStatus::Draft : StoreStatus::Active,
             'is_active' => ! $review,
-        ]));
+        ])));
     }
 
     /**

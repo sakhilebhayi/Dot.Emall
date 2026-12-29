@@ -10,6 +10,7 @@ use App\Models\WishlistItem;
 use App\Services\Cart\CartManager;
 use App\Services\Cart\CartProblem;
 use App\Support\Actor;
+use App\Support\TakeTurns;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,7 +28,7 @@ class Wishlists
     public function defaultFor(User $user): Wishlist
     {
         return Wishlist::query()->where('user_id', $user->id)->orderBy('id')->first()
-            ?? Wishlist::query()->create(['user_id' => $user->id, 'name' => 'My list']);
+            ?? TakeTurns::on($user, fn () => Wishlist::query()->firstOrCreate(['user_id' => $user->id], ['name' => 'My list']));
     }
 
     /**
