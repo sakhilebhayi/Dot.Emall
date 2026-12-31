@@ -21,6 +21,14 @@
 <x-store-layout :contained="false">
     <x-slot:title>{{ $open ? 'Shop with the total in sight' : 'Emall is opening' }}</x-slot:title>
     <x-slot:description>Dot.Emall is a marketplace for South African sellers. Search, browse by category or describe what you need; every product shows its price, delivery and total on one label before you pay.</x-slot:description>
+    <x-slot:head>
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Dot.Emall">
+        <meta property="og:title" content="Dot.Emall: a marketplace for South African sellers">
+        <meta property="og:description" content="Search, browse by category or describe what you need. Every product shows its price, delivery and total on one label before you pay.">
+        <meta property="og:url" content="{{ url('/') }}">
+        @include('partials.share-image')
+    </x-slot:head>
     <x-slot:location><x-disc-region-chip /></x-slot:location>
 
     {{-- Lead: the headline against a real product and its label, with the reason it was chosen. --}}
